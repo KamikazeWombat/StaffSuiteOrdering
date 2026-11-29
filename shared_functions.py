@@ -1099,6 +1099,21 @@ def do_upgrade():
         cfg.save(cfgonly=True)
         changes_needed = True
 
+    if first_older_than_second(cfg.last_version_loaded, "1.2.11"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.11-------------")
+        engine = create_my_db_engine()
+        connection = engine.connect()
+        query = ('CREATE TABLE IF NOT EXISTS slackuser ('
+                 'id VARCHAR PRIMARY KEY NOT NULL, name VARCHAR, display_name VARCHAR, real_name VARCHAR);')
+        connection.execute(sqlalchemy.text(query))
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.11"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
     return changes_needed
 
 
@@ -1323,7 +1338,7 @@ def send_completion_messages(dept_id, meal_id=None, session=None, test_message=F
             if order.attendee.webhook_url:
                 send_webhook(order.attendee.webhook_url, order.attendee.webhook_data)
     else:
-        meal_name = "!! This is a test message !!"
+        meal_name = "!! Not meal, this is a test message !!"
 
     contact_details = load_d_o_contact_details(dept)
 
