@@ -23,7 +23,7 @@ from models.order import Order
 from models.department import Department
 from models.dept_order import DeptOrder
 from models.checkin import Checkin
-from models.slack_user import Slack_User
+from models.slack_user import SlackUser
 import shared_functions
 from shared_functions import api_login, HTTPRedirect, order_split, order_selections, allergy_info, \
                      meal_join, meal_split, meal_blank_toppings, department_split, create_dept_order, \
@@ -2559,7 +2559,7 @@ class Root:
         data = slack_bot.load_userlist_page()
         users = data["members"]
         # Clear existing users list
-        session.query(Slack_User).delete()
+        session.query(SlackUser).delete()
         users_to_load = True
         while users_to_load:
             for user in users:
@@ -2567,7 +2567,7 @@ class Root:
                     # do not import deleted users
                     continue
 
-                new_user = Slack_User()
+                new_user = SlackUser()
                 new_user.id = user["id"]
                 new_user.name = user["name"]
                 new_user.display_name = user["profile"]["display_name"]
@@ -2584,7 +2584,7 @@ class Root:
         groups = data["usergroups"]
         for user in groups:
             # it says user instead of group so I can just copy the code from above
-            new_user = Slack_User()
+            new_user = SlackUser()
             new_user.id = user["id"]
             new_user.name = user["handle"]
             new_user.display_name = user["name"]

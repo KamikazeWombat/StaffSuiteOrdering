@@ -7,7 +7,7 @@ import sqlalchemy.orm.exc
 
 from config import cfg
 import models
-from models.slack_user import Slack_User
+from models.slack_user import SlackUser
 
 
 logging.basicConfig(level=logging.INFO)
@@ -25,11 +25,11 @@ def log_request(logger, body, next):
 def user_change(body, say, logger):
     session = models.new_sesh()
     try:
-        user = session.query(Slack_User).filter_by(id=body['event']['user']['id']).one()
+        user = session.query(SlackUser).filter_by(id=body['event']['user']['id']).one()
         user.display_name = body['event']['user']['profile']['display_name']
         user.real_name = body['event']['user']['real_name']
     except sqlalchemy.orm.exc.NoResultFound:
-        user = Slack_User()
+        user = SlackUser()
         user.id = user.display_name = body['event']['user']['id']
         user.name = user.display_name = body['event']['user']['name']
         user.real_name = body['event']['user']['real_name']
@@ -44,7 +44,7 @@ def user_change(body, say, logger):
 def team_join(body, say, logger):
     session = models.new_sesh()
 
-    user = Slack_User()
+    user = SlackUser()
     user.id = user.display_name = body['event']['user']['id']
     user.name = user.display_name = body['event']['user']['name']
     user.real_name = body['event']['user']['real_name']
