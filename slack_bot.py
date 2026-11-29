@@ -39,7 +39,6 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
         if not user_no_at:
             continue
         try:
-            print("---------try lookup slack user exact---------")
             record = session.query(SlackUser).filter(or_(
                 SlackUser.name.ilike(user_no_at),
                 SlackUser.display_name.ilike(user_no_at),
@@ -52,7 +51,6 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
 
             # if nothing matched exact lookup try partial lookup
             try:
-                print("--------try partial lookup--------")
                 record = session.query(SlackUser).filter(or_(
                     SlackUser.name.ilike(f'%{user_no_at}%'),
                     SlackUser.display_name.ilike(f'%{user_no_at}%'),
@@ -61,11 +59,9 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
 
                 ping_final = ping_final + '@' + record.name + " "
             except sqlalchemy.orm.exc.NoResultFound:
-                print("------failed partial lookup also no results----------")
                 # if nothing matched partial lookup also go ahead and attach whatever failed lookup in case it's just extra info
                 ping_final = ping_final + user
             except sqlalchemy.exc.MultipleResultsFound:
-                print("------failed partial lookup also --multiple-- results----------")
                 # go ahead and append whatever failed lookup too in case someone included extra info in their message
                 record_list = session.query(SlackUser).filter(or_(
                     SlackUser.name.ilike(f'%{user_no_at}%'),
