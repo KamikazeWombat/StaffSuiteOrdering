@@ -6,7 +6,7 @@ import sqlalchemy.orm.exc
 from sqlalchemy import or_
 
 import models
-from models.slack_user import Slack_User
+from models.slack_user import SlackUser
 from config import cfg
 
 
@@ -39,33 +39,38 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
         if not user_no_at:
             continue
         try:
-            record = session.query(Slack_User).filter(or_(
-                Slack_User.name.ilike(user_no_at),
-                Slack_User.display_name.ilike(user_no_at),
-                Slack_User.real_name.ilike(user_no_at)
+            print("---------try lookup slack user exact---------")
+            record = session.query(SlackUser).filter(or_(
+                SlackUser.name.ilike(user_no_at),
+                SlackUser.display_name.ilike(user_no_at),
+                SlackUser.real_name.ilike(user_no_at)
             )).one()
 
             ping_final = ping_final + '@' + record.name + " "
 
         except sqlalchemy.orm.exc.NoResultFound:
+
             # if nothing matched exact lookup try partial lookup
             try:
-                record = session.query(Slack_User).filter(or_(
-                    Slack_User.name.ilike(f'%{user_no_at}%'),
-                    Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                    Slack_User.real_name.ilike(f'%{user_no_at}%')
+                print("--------try partial lookup--------")
+                record = session.query(SlackUser).filter(or_(
+                    SlackUser.name.ilike(f'%{user_no_at}%'),
+                    SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                    SlackUser.real_name.ilike(f'%{user_no_at}%')
                 )).one()
 
                 ping_final = ping_final + '@' + record.name + " "
             except sqlalchemy.orm.exc.NoResultFound:
+                print("------failed partial lookup also no results----------")
                 # if nothing matched partial lookup also go ahead and attach whatever failed lookup in case it's just extra info
                 ping_final = ping_final + user
             except sqlalchemy.exc.MultipleResultsFound:
+                print("------failed partial lookup also --multiple-- results----------")
                 # go ahead and append whatever failed lookup too in case someone included extra info in their message
-                record_list = session.query(Slack_User).filter(or_(
-                    Slack_User.name.ilike(f'%{user_no_at}%'),
-                    Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                    Slack_User.real_name.ilike(f'%{user_no_at}%')
+                record_list = session.query(SlackUser).filter(or_(
+                    SlackUser.name.ilike(f'%{user_no_at}%'),
+                    SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                    SlackUser.real_name.ilike(f'%{user_no_at}%')
                 )).all()
                 matches_found = 0
                 exact_matches = list()
@@ -85,10 +90,10 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
 
         except sqlalchemy.exc.MultipleResultsFound:
             # go ahead and append whatever failed lookup too in case someone included extra info in their message
-            record_list = session.query(Slack_User).filter(or_(
-                Slack_User.name.ilike(f'%{user_no_at}%'),
-                Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                Slack_User.real_name.ilike(f'%{user_no_at}%')
+            record_list = session.query(SlackUser).filter(or_(
+                SlackUser.name.ilike(f'%{user_no_at}%'),
+                SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                SlackUser.real_name.ilike(f'%{user_no_at}%')
             )).all()
             matches_found = 0
             exact_matches = list()
