@@ -135,11 +135,20 @@ class Root:
                 try:
                     attendee = session.query(Attendee).filter_by(public_id=str(cherrypy.session['staffer_id'])).one()
 
+                    changes = False
                     # only update record if different
+                    print(response['result'])
+                    if not attendee.attendee_id == response['result']['id']:
+                        attendee.attendee_id = response['result']['id']
+                        changes = True
+
                     if not attendee.full_name == response['result']['full_name'] \
                             or not attendee.badge_num == response['result']['badge_num']:
                         attendee.full_name = response['result']['full_name']
                         attendee.badge_num = response['result']['badge_num']
+                        changes = True
+
+                    if changes:
                         session.commit()
 
                 except sqlalchemy.orm.exc.NoResultFound:
@@ -147,6 +156,7 @@ class Root:
                     attendee = Attendee()
                     attendee.badge_num = response['result']['badge_num']
                     attendee.public_id = cherrypy.session['staffer_id']
+                    attendee.attendee_id = response['result']['id']
                     attendee.full_name = response['result']['full_name']
                     session.add(attendee)
                     session.commit()
@@ -274,17 +284,19 @@ class Root:
                 attendee = session.query(Attendee).filter_by(public_id=response['result']['public_id']).one()
                 attendee.badge_num = response['result']['badge_num']
                 attendee.public_id = response['result']['public_id']
+                attendee.attendee_id = response['result']['id']
                 attendee.full_name = response['result']['full_name']
 
             except sqlalchemy.orm.exc.NoResultFound:
                 attend = Attendee()
                 attend.badge_num = response['result']['badge_num']
                 attend.public_id = response['result']['public_id']
+                attend.attendee_id = response['result']['id']
                 attend.full_name = response['result']['full_name']
                 session.add(attend)
                 session.commit()
         except sqlalchemy.exc.MultipleResultsFound:
-            messageforslack = "Someone's Checkin lookup retured multiple badges somehow.  " + str(badge)
+            messageforslack = "Someone's Checkin lookup returned multiple badges somehow.  " + str(badge)
             slack_bot.send_message("@wombat3", messageforslack)
             session.close()
             return json.dumps(
@@ -429,6 +441,7 @@ class Root:
             attend = Attendee()
             attend.badge_num = response['result']['badge_num']
             attend.public_id = response['result']['public_id']
+            attend.attendee_id = response['result']['id']
             attend.full_name = response['result']['full_name']
             attend.is_vip = True
             session.add(attend)
@@ -641,6 +654,7 @@ class Root:
                         attend = Attendee()
                         attend.badge_num = response['result']['badge_num']
                         attend.public_id = response['result']['public_id']
+                        attend.attendee_id = response['result']['id']
                         attend.full_name = response['result']['full_name']
                         session.add(attend)
                         thisorder.attendee_id = attend.public_id
@@ -701,6 +715,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()
@@ -779,6 +794,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()
@@ -823,6 +839,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()

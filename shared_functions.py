@@ -218,6 +218,7 @@ def add_access(badge, usertype=None):
         attend = models.attendee.Attendee()
         attend.badge_num = response['result']['badge_num']
         attend.public_id = response['result']['public_id']
+        attend.attendee_id = response['result']['id']
         attend.full_name = response['result']['full_name']
         session.add(attend)
         session.commit()
@@ -1111,6 +1112,24 @@ def do_upgrade():
         connection.close()
         engine.dispose()
         cfg.last_version_loaded = "1.2.11"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.12"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.12-------------")
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE attendee ADD attendee_id VARCHAR;'
+            connection.execute(sqlalchemy.text(query))
+        except psycopg2.errors.DuplicateColumn:
+            # if this runs but toggle4 column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.12"
         cfg.save(cfgonly=True)
         changes_needed = True
 
