@@ -2097,7 +2097,8 @@ class Root:
 
     @dh_or_staffer
     @cherrypy.expose
-    def dept_contact(self, dept_id="", message="", original_location=None, send_test=False, **params):
+    def dept_contact(self, dept_id="", message="", original_location=None, send_test=False,
+                     dept_disabled=False, **params):
         """
         Displays and allows updating of Department's default contact info
         """
@@ -2118,17 +2119,17 @@ class Root:
             # Submitting main form
             dept = session.query(Department).filter_by(id=dept_id).one()
             dept_id_dropdown = dept_id
-            departments = department_split(session, dept_id_dropdown)
+            departments = department_split(session, dept_id_dropdown, show_all=True)
         elif "dept_id_dropdown" in params:
             # Choosing department from dropdown
             dept = session.query(Department).filter_by(id=params['dept_id_dropdown']).one()
             dept_id_dropdown = params['dept_id_dropdown']
-            departments = department_split(session, dept_id_dropdown)
+            departments = department_split(session, dept_id_dropdown, show_all=True)
         else:
             # When going to page without having already chosen a dept
             dept = ""
             dept_id_dropdown = ""
-            departments = department_split(session)
+            departments = department_split(session, show_all=True)
 
         if 'slack_channel' in params:
             # save record
@@ -2136,6 +2137,11 @@ class Root:
             dept.slack_channel = params['slack_channel']
             dept.sms_contact = params['sms_contact']
             dept.email_contact = params['email_contact']
+
+            if dept_disabled == True or dept_disabled == "True":
+                dept.disabled = True
+            else:
+                dept.disabled = False
             # dept.other_contact = params['other_contact']
             session.commit()
             dept = session.query(Department).filter_by(id=dept_id).one()
@@ -2533,11 +2539,11 @@ class Root:
         start = datetime.utcnow()
         print('-------------beginning dept contact info CSV export for ' + str(len(depts)) + ' depts-------------')
 
-        export = "Name,has_some_contact_info,Email,Slack_Channel,Slack_Contact,SMS,Other\n"
+        export = "Name,has_some_contact_info,Email,Slack_Channel,Slack_Contact,SMS,Other,Disabled\n"
         for dept in depts:
             export += dept.name
             export += ","
-            if dept.sms_contact or dept.slack_channel or dept.email_contact or dept.other_contact:
+            if dept.sms_contact or dept.slack_channel or dept.email_contact or dept.other_contact or dept.disabled:
                 export += "True"
             else:
                 export += "False"
@@ -2551,6 +2557,8 @@ class Root:
             export += re.sub(r'[\r\n;,]', ' ', str(dept.sms_contact))
             export += ','
             export += re.sub(r'[\r\n;,]', ' ', str(dept.other_contact))
+            export += ','
+            export += str(dept.disabled)
             export += '\n'
 
         end = datetime.utcnow()
