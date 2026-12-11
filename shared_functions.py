@@ -678,7 +678,8 @@ def combine_shifts(badge_num, full=False, no_combine=False):
         message = response['error']['message']
         print(message)
     else:
-        shifts = response['result']['shifts']
+        # Uber leaves out the shifts key entirely if the attendee has no shifts
+        shifts = response['result'].get('shifts', [])
         for shift in shifts:
             shift_length = relativedelta(minutes=shift['job']['duration'])
             item = Shift(parse(shift['job']['start_time']),
