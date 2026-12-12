@@ -95,6 +95,10 @@
     {% endif %}
     <h3>Meals ordered for pickup are NOT customizable. If you have dietary restrictions,
       please come to Staff Suite in-person or send a fellow staffer to put together a meal to-go for you.</h3>
+    <input type="checkbox" name="acknowledged" value=False required=True>
+    I have reviewed the allergen information for this meal (<a href="https://magfest.notion.site/Staff-Suite-Info-ecefbd963dca4b3282503642b9bfa9ae?pvs=97#822b3738ce0740f191235dd2d4cbd753">Allergy Info</a>)
+    and understand that online orders cannot account for allergies or other dietary restrictions. <br/>
+
     <button class="btn btn-lg btn-primary " type="submit"{% if order.locked %} disabled{% endif %}>Submit</button>
     <a class="btn btn-lg btn-primary " href="staffer_meal_list">Cancel</a>
     {% if order.exists == True %}

@@ -19,3 +19,4 @@ class Department(dec_base):
     email_contact = Column('email_contact', String, default='')  # who to email
     other_contact = Column('other_contact', String, default='')  # additional contact info
     is_shiftless = Column('is_shiftless', Boolean, default=False)  # deprecated by Uber API change for 2027
+    disabled = Column('disabled', Boolean, default=False) # disabled departments not available for orders
