@@ -135,11 +135,19 @@ class Root:
                 try:
                     attendee = session.query(Attendee).filter_by(public_id=str(cherrypy.session['staffer_id'])).one()
 
+                    changes = False
                     # only update record if different
+                    if not attendee.attendee_id == response['result']['id']:
+                        attendee.attendee_id = response['result']['id']
+                        changes = True
+
                     if not attendee.full_name == response['result']['full_name'] \
                             or not attendee.badge_num == response['result']['badge_num']:
                         attendee.full_name = response['result']['full_name']
                         attendee.badge_num = response['result']['badge_num']
+                        changes = True
+
+                    if changes:
                         session.commit()
 
                 except sqlalchemy.orm.exc.NoResultFound:
@@ -147,6 +155,7 @@ class Root:
                     attendee = Attendee()
                     attendee.badge_num = response['result']['badge_num']
                     attendee.public_id = cherrypy.session['staffer_id']
+                    attendee.attendee_id = response['result']['id']
                     attendee.full_name = response['result']['full_name']
                     session.add(attendee)
                     session.commit()
@@ -281,11 +290,12 @@ class Root:
                 attend = Attendee()
                 attend.badge_num = response['result']['badge_num']
                 attend.public_id = response['result']['public_id']
+                attend.attendee_id = response['result']['id']
                 attend.full_name = response['result']['full_name']
                 session.add(attend)
                 session.commit()
         except sqlalchemy.exc.MultipleResultsFound:
-            messageforslack = "Someone's Checkin lookup retured multiple badges somehow.  " + str(badge)
+            messageforslack = "Someone's Checkin lookup returned multiple badges somehow.  " + str(badge)
             slack_bot.send_message("@wombat3", messageforslack)
             session.close()
             return json.dumps(
@@ -430,6 +440,7 @@ class Root:
             attend = Attendee()
             attend.badge_num = response['result']['badge_num']
             attend.public_id = response['result']['public_id']
+            attend.attendee_id = response['result']['id']
             attend.full_name = response['result']['full_name']
             attend.is_vip = True
             session.add(attend)
@@ -626,6 +637,7 @@ class Root:
             rd = relativedelta(now, thisorder.meal.end_time)
 
             if rd.minutes > 0 or rd.hours > 0 or rd.days > 0:
+                session.close()
                 raise HTTPRedirect("staffer_meal_list?message=Pickup orders for this meal time are closed")
 
             if dh_edit:
@@ -642,6 +654,7 @@ class Root:
                         attend = Attendee()
                         attend.badge_num = response['result']['badge_num']
                         attend.public_id = response['result']['public_id']
+                        attend.attendee_id = response['result']['id']
                         attend.full_name = response['result']['full_name']
                         session.add(attend)
                         thisorder.attendee_id = attend.public_id
@@ -702,6 +715,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()
@@ -780,6 +794,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()
@@ -824,6 +839,7 @@ class Root:
                     attend = Attendee()
                     attend.badge_num = response['result']['badge_num']
                     attend.public_id = response['result']['public_id']
+                    attend.attendee_id = response['result']['id']
                     attend.full_name = response['result']['full_name']
                     session.add(attend)
                     session.commit()
@@ -1179,6 +1195,7 @@ class Root:
 
         if reset_dept_list:
             if not cherrypy.session['is_super_admin']:
+                session.close()
                 raise HTTPRedirect('config?message=You must be super admin to reset the department list.')
             depts = session.query(Department).all()
             for dept in depts:
@@ -1965,6 +1982,7 @@ class Root:
         session_info = get_session_info()
         this_meal = session.query(Meal).filter_by(id=meal_id).one()
         if unlock_order and not session_info['is_super_admin']:
+            session.close()
             raise HTTPRedirect("ssf_dept_list?meal_id=" + str(meal_id) + "&meal_name=" + this_meal.meal_name +
                                "&message=You must be super admin to unlock all orders for a meal")
 
@@ -1972,6 +1990,7 @@ class Root:
             depts = session.query(Department).all()
             for dept in depts:
                 self.ssf_lock_order(meal_id, dept.id, unlock_order, no_redirect=True)
+            session.close()
             raise HTTPRedirect("ssf_dept_list?meal_id=" + str(meal_id) + "&meal_name=" + this_meal.meal_name +
                                "&message=All orders for meal " + this_meal.meal_name + " have been locked")
 
@@ -2081,7 +2100,8 @@ class Root:
 
     @dh_or_staffer
     @cherrypy.expose
-    def dept_contact(self, dept_id="", message="", original_location=None, send_test=False, **params):
+    def dept_contact(self, dept_id="", message="", original_location=None, send_test=False,
+                     dept_disabled=False, **params):
         """
         Displays and allows updating of Department's default contact info
         """
@@ -2102,17 +2122,17 @@ class Root:
             # Submitting main form
             dept = session.query(Department).filter_by(id=dept_id).one()
             dept_id_dropdown = dept_id
-            departments = department_split(session, dept_id_dropdown)
+            departments = department_split(session, dept_id_dropdown, show_all=True)
         elif "dept_id_dropdown" in params:
             # Choosing department from dropdown
             dept = session.query(Department).filter_by(id=params['dept_id_dropdown']).one()
             dept_id_dropdown = params['dept_id_dropdown']
-            departments = department_split(session, dept_id_dropdown)
+            departments = department_split(session, dept_id_dropdown, show_all=True)
         else:
             # When going to page without having already chosen a dept
             dept = ""
             dept_id_dropdown = ""
-            departments = department_split(session)
+            departments = department_split(session, show_all=True)
 
         if 'slack_channel' in params:
             # save record
@@ -2120,6 +2140,11 @@ class Root:
             dept.slack_channel = params['slack_channel']
             dept.sms_contact = params['sms_contact']
             dept.email_contact = params['email_contact']
+
+            if dept_disabled == True or dept_disabled == "True":
+                dept.disabled = True
+            else:
+                dept.disabled = False
             # dept.other_contact = params['other_contact']
             session.commit()
             dept = session.query(Department).filter_by(id=dept_id).one()
@@ -2149,7 +2174,8 @@ class Root:
         """
         session = models.new_sesh()
 
-        checkins = session.query(models.checkin.Checkin).all()
+        checkins = session.query(models.checkin.Checkin).options(joinedload(Checkin.attendee)).all()
+        session.close()
         start = datetime.utcnow()
         print('-------------beginning order CSV export for ' + str(len(checkins)) + ' checkins-------------')
         print('Takes something like 2-3 minutes per 1000 entries')
@@ -2185,7 +2211,6 @@ class Root:
         exportfile.write(export)
         exportfile.close()
 
-        session.close()
         raise HTTPRedirect('pdfs/checkin_export.csv')
 
     @cherrypy.expose
@@ -2196,7 +2221,12 @@ class Root:
         """
         session = models.new_sesh()
         start = datetime.utcnow()
-        orders = session.query(models.order.Order).all()
+        orders = (session.query(models.order.Order)
+                  .options(joinedload(Order.attendee))
+                  .options(joinedload(Order.meal))
+                  .options(joinedload(Order.department))
+                  .all())
+        session.close()
         export = 'Meal Id,Meal Desc,Department,Badge Number,Overridden,Eligible for Carryout,Badge Type,Notes\n'
         print('-------------beginning order CSV export for ' + str(len(orders)) + ' orders-------------')
         print('Takes something like 2-3 minutes per 1000 entries')
@@ -2239,7 +2269,6 @@ class Root:
         exportfile.write(export)
         exportfile.close()
 
-        session.close()
         raise HTTPRedirect('pdfs/order_export.csv')
 
     @cherrypy.expose
@@ -2312,6 +2341,7 @@ class Root:
         try:
             importdata = json.loads(jsondata)
         except json.decoder.JSONDecodeError:
+            session.close()
             raise HTTPRedirect("config?message=Invalid JSON format")
 
         for index, export in enumerate(importdata['meals']):
@@ -2391,12 +2421,12 @@ class Root:
         rd = relativedelta(end, start)
         print('-------------done generating orders CSV--------------')
         print(str(rd.minutes) + ' minutes, ' + str(rd.seconds) + ' seconds')
+        session.close()
 
         exportfile = open('pdfs/order_completion_export.csv', 'w', encoding='utf-8')
         exportfile.write(export)
         exportfile.close()
 
-        session.close()
         raise HTTPRedirect('pdfs/order_completion_export.csv')
 
     @cherrypy.expose
@@ -2517,11 +2547,11 @@ class Root:
         start = datetime.utcnow()
         print('-------------beginning dept contact info CSV export for ' + str(len(depts)) + ' depts-------------')
 
-        export = "Name,has_some_contact_info,Email,Slack_Channel,Slack_Contact,SMS,Other\n"
+        export = "Name,has_some_contact_info,Email,Slack_Channel,Slack_Contact,SMS,Other,Disabled\n"
         for dept in depts:
             export += dept.name
             export += ","
-            if dept.sms_contact or dept.slack_channel or dept.email_contact or dept.other_contact:
+            if dept.sms_contact or dept.slack_channel or dept.email_contact or dept.other_contact or dept.disabled:
                 export += "True"
             else:
                 export += "False"
@@ -2535,6 +2565,8 @@ class Root:
             export += re.sub(r'[\r\n;,]', ' ', str(dept.sms_contact))
             export += ','
             export += re.sub(r'[\r\n;,]', ' ', str(dept.other_contact))
+            export += ','
+            export += str(dept.disabled)
             export += '\n'
 
         end = datetime.utcnow()
