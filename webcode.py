@@ -137,6 +137,7 @@ class Root:
 
                     changes = False
                     # only update record if different
+                    print(response['result'])
                     if not attendee.attendee_id == response['result']['id']:
                         attendee.attendee_id = response['result']['id']
                         changes = True
