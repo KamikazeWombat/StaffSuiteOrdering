@@ -271,10 +271,11 @@ class Root:
                 return json.dumps({"success": False, "badge": badge, "reason": "Badge # {} is not found in Reggie".format(badge)})
 
             try:
-                attendee = session.query(Attendee).filter_by(public_id=response['result']['public_id']).one()
-                attendee.badge_num = response['result']['badge_num']
-                attendee.public_id = response['result']['public_id']
-                attendee.full_name = response['result']['full_name']
+                # already in DB under an old badge#, ie logged in to order before Reg assigned their badge
+                attend = session.query(Attendee).filter_by(public_id=response['result']['public_id']).one()
+                attend.badge_num = response['result']['badge_num']
+                attend.full_name = response['result']['full_name']
+                session.commit()
 
             except sqlalchemy.orm.exc.NoResultFound:
                 attend = Attendee()

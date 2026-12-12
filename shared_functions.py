@@ -638,7 +638,8 @@ def ss_eligible(badge_num):
         return True
 
     # Department Heads always get access
-    if response['result']['is_dept_head']:
+    # Reggie has varied between always sending is_dept_head and only sending it when true
+    if response['result'].get('is_dept_head'):
         return True
 
     # Staff who have signed up for at least <event required> hours.
@@ -682,8 +683,12 @@ def combine_shifts(badge_num, full=False, no_combine=False):
         shifts = response['result'].get('shifts', [])
         for shift in shifts:
             shift_length = relativedelta(minutes=shift['job']['duration'])
-            item = Shift(parse(shift['job']['start_time']),
-                         parse(shift['job']['start_time']) + shift_length,
+            start = parse(shift['job']['start_time'])
+            if start.tzinfo:
+                # Reggie sends times with a UTC offset (2027-01-07T13:00:00+00:00) but meal times are naive UTC
+                start = start.astimezone(pytz.utc).replace(tzinfo=None)
+            item = Shift(start,
+                         start + shift_length,
                          extra_15=shift['job']['extra15']
                          )
             shift_list.append(item)
@@ -739,7 +744,8 @@ def carryout_eligible(shifts, response, meal_start, meal_end):
     :return: returns True or False
     """
 
-    if 'result' in response and 'is_dept_head' in response['result']:
+    # Reggie has varied between always sending is_dept_head and only sending it when true
+    if 'result' in response and response['result'].get('is_dept_head'):
         return True
 
     if 'result' in response and response['result']['badge_type_label'] in ["Contractor", "Guest"]:
@@ -835,7 +841,7 @@ def is_dh(staff_id):
     request = requests.post(url=cfg.api_endpoint, json=request_data, headers=REQUEST_HEADERS)
     response = json.loads(request.text)
 
-    return response['result'][0]['is_dept_head']
+    return response['result'][0].get('is_dept_head', False)
 
 
 def is_super_admin(staff_id):
