@@ -682,7 +682,8 @@ def combine_shifts(badge_num, full=False, no_combine=False):
         message = response['error']['message']
         print(message)
     else:
-        shifts = response['result']['shifts']
+        # Uber leaves out the shifts key entirely if the attendee has no shifts
+        shifts = response['result'].get('shifts', [])
         for shift in shifts:
             shift_length = relativedelta(minutes=shift['job']['duration'])
             item = Shift(parse(shift['job']['start_time']),
@@ -1197,7 +1198,7 @@ def export_checkins():
 
 def export_dept_orders():
     """
-    Export ingredients to a list, for later importing to another server
+    Export dept orders to a list, for later importing to another server
     """
     session = models.new_sesh()
     dept_orders = session.query(models.dept_order.DeptOrder).all()
@@ -1225,6 +1226,7 @@ def export_dept_orders():
                               "email_contact": do.email_contact,
                               "other_contact": do.other_contact,
                               })
+        # todo: this looks wrong, surely the return should be outside the loop right?
         session.close()
         return do_for_export
 
