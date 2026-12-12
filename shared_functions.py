@@ -1198,7 +1198,7 @@ def export_checkins():
 
 def export_dept_orders():
     """
-    Export ingredients to a list, for later importing to another server
+    Export dept orders to a list, for later importing to another server
     """
     session = models.new_sesh()
     dept_orders = session.query(models.dept_order.DeptOrder).all()
@@ -1226,6 +1226,7 @@ def export_dept_orders():
                               "email_contact": do.email_contact,
                               "other_contact": do.other_contact,
                               })
+        # todo: this looks wrong, surely the return should be outside the loop right?
         session.close()
         return do_for_export
 
