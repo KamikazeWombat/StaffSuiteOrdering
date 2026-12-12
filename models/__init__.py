@@ -29,8 +29,7 @@ def create_my_db_engine():
                                cfg.db_config['location'] + "/" +
                                cfg.db_config['db_name'],
                                pool_size=cfg.db_config['pool_size'],
-                               max_overflow=cfg.db_config['max_overflow'],
-                               connect_args={"options": "-c idle_session_timeout=60000 -c idle_in_transaction_session_timeout=300000"})
+                               max_overflow=cfg.db_config['max_overflow'])
 
     return engine
 
