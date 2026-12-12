@@ -637,6 +637,7 @@ class Root:
             rd = relativedelta(now, thisorder.meal.end_time)
 
             if rd.minutes > 0 or rd.hours > 0 or rd.days > 0:
+                session.close()
                 raise HTTPRedirect("staffer_meal_list?message=Pickup orders for this meal time are closed")
 
             if dh_edit:
@@ -1194,6 +1195,7 @@ class Root:
 
         if reset_dept_list:
             if not cherrypy.session['is_super_admin']:
+                session.close()
                 raise HTTPRedirect('config?message=You must be super admin to reset the department list.')
             depts = session.query(Department).all()
             for dept in depts:
@@ -1980,6 +1982,7 @@ class Root:
         session_info = get_session_info()
         this_meal = session.query(Meal).filter_by(id=meal_id).one()
         if unlock_order and not session_info['is_super_admin']:
+            session.close()
             raise HTTPRedirect("ssf_dept_list?meal_id=" + str(meal_id) + "&meal_name=" + this_meal.meal_name +
                                "&message=You must be super admin to unlock all orders for a meal")
 
@@ -1987,6 +1990,7 @@ class Root:
             depts = session.query(Department).all()
             for dept in depts:
                 self.ssf_lock_order(meal_id, dept.id, unlock_order, no_redirect=True)
+            session.close()
             raise HTTPRedirect("ssf_dept_list?meal_id=" + str(meal_id) + "&meal_name=" + this_meal.meal_name +
                                "&message=All orders for meal " + this_meal.meal_name + " have been locked")
 
@@ -2337,6 +2341,7 @@ class Root:
         try:
             importdata = json.loads(jsondata)
         except json.decoder.JSONDecodeError:
+            session.close()
             raise HTTPRedirect("config?message=Invalid JSON format")
 
         for index, export in enumerate(importdata['meals']):
