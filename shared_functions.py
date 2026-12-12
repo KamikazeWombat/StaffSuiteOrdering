@@ -202,26 +202,15 @@ def add_access(badge, usertype=None):
         raise HTTPRedirect("config?message=Badge not found")
 
     session = models.new_sesh()
-   
-    try:
-        attend = session.query(models.attendee.Attendee).filter_by(badge_num=badge).one()
-    except sqlalchemy.orm.exc.NoResultFound:
-        response = lookup_attendee(badge)
-        if 'error' in response:
-            session.close()
-            # admin or staff would be added using config page, Food Manager would be from dept_orders page
-            if usertype == 'admin' or usertype == 'staff':
-                raise HTTPRedirect("config?message=Badge " + str(badge) + " is not found in Reggie")
-            else:
-                raise HTTPRedirect("dept_order_selection?message=Badge " + str(badge) + " is not found in Reggie")
-        
-        attend = models.attendee.Attendee()
-        attend.badge_num = response['result']['badge_num']
-        attend.public_id = response['result']['public_id']
-        attend.attendee_id = response['result']['id']
-        attend.full_name = response['result']['full_name']
-        session.add(attend)
-        session.commit()
+
+    attend, response = find_attendee(session, badge)
+    if not attend:
+        session.close()
+        # admin or staff would be added using config page, Food Manager would be from dept_orders page
+        if usertype == 'admin' or usertype == 'staff':
+            raise HTTPRedirect("config?message=Badge " + str(badge) + " is not found in Reggie")
+        else:
+            raise HTTPRedirect("dept_order_selection?message=Badge " + str(badge) + " is not found in Reggie")
 
     if usertype == 'admin' and attend.public_id not in cfg.admin_list:
         cfg.admin_list.append(attend.public_id)
@@ -299,6 +288,37 @@ def lookup_attendee(badge_num, full=False):
     response = json.loads(request.text)
 
     return response
+
+
+def find_attendee(session, badge_num, full=False):
+    """
+    Gets attendee by badge# from DB, or from Reggie if not in DB yet.
+    People can already be in DB without a badge#, ie volunteers who logged in to order before Reg assigned their
+    badge, so match on public_id and update that record instead of adding a duplicate.
+    :return: (attendee or None if not found in Reggie, Reggie response or None if found in DB)
+    """
+    try:
+        return session.query(models.attendee.Attendee).filter_by(badge_num=badge_num).one(), None
+    except sqlalchemy.orm.exc.NoResultFound:
+        pass
+
+    response = lookup_attendee(badge_num, full=full)
+    if 'error' in response:
+        return None, response
+
+    try:
+        attend = session.query(models.attendee.Attendee).filter_by(public_id=response['result']['public_id']).one()
+    except sqlalchemy.orm.exc.NoResultFound:
+        attend = models.attendee.Attendee()
+        attend.public_id = response['result']['public_id']
+        session.add(attend)
+
+    attend.badge_num = response['result']['badge_num']
+    attend.attendee_id = response['result']['id']
+    attend.full_name = response['result']['full_name']
+    session.commit()
+    session.refresh(attend)  # reload so it's still usable after callers close the session
+    return attend, response
 
 
 def search_attendee(search, full_lookup=False):
