@@ -218,6 +218,7 @@ def add_access(badge, usertype=None):
         attend = models.attendee.Attendee()
         attend.badge_num = response['result']['badge_num']
         attend.public_id = response['result']['public_id']
+        attend.attendee_id = response['result']['id']
         attend.full_name = response['result']['full_name']
         session.add(attend)
         session.commit()
@@ -562,7 +563,7 @@ def meal_blank_toppings(toppings_input, count):
     return toppings
 
 
-def department_split(session, default=""):
+def department_split(session, default="", show_all=False):
     """
     Creates list of tuples of all departments
     :param session: SQLAlchemy session
@@ -573,6 +574,9 @@ def department_split(session, default=""):
     departments = session.query(Department).all()
     
     for dept in departments:
+        # disabled depts are ones that do not need be shown most places
+        if dept.disabled == True and not show_all:
+            continue
         if dept.id == default:
             result.append((dept.name, dept.id, True))
         else:
@@ -1112,6 +1116,43 @@ def do_upgrade():
         connection.close()
         engine.dispose()
         cfg.last_version_loaded = "1.2.11"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.12"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.12-------------")
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE attendee ADD attendee_id VARCHAR;'
+            connection.execute(sqlalchemy.text(query))
+        except psycopg2.errors.DuplicateColumn:
+            # if this runs but attendee_id column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.12"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.13"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.13-------------")
+
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE department ADD disabled BOOLEAN DEFAULT false;'
+            connection.execute(sqlalchemy.text(query))
+        except psycopg2.errors.DuplicateColumn:
+            # if this runs but disabled column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.13"
         cfg.save(cfgonly=True)
         changes_needed = True
 
