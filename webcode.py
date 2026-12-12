@@ -267,33 +267,14 @@ class Root:
         meal = session.query(Meal).filter(Meal.start_time < now, Meal.end_time > now).order_by(Meal.end_time).one_or_none()
 
         try:
-            attend = session.query(Attendee).filter_by(badge_num=badge).one()
+            attend, response = shared_functions.find_attendee(session, badge)
+            if not attend:
+                session.close()
+                return json.dumps({"success": False, "badge": badge, "reason": "Badge # {} is not found in Reggie".format(badge)})
 
             print(attend.public_id)
             print(attend.badge_num)
             print(attend.full_name)
-            # checks if attendee already in DB
-        except sqlalchemy.orm.exc.NoResultFound:
-            response = shared_functions.lookup_attendee(badge)
-            if 'error' in response:
-                session.close()
-                return json.dumps({"success": False, "badge": badge, "reason": "Badge # {} is not found in Reggie".format(badge)})
-
-            try:
-                # already in DB under an old badge#, ie logged in to order before Reg assigned their badge
-                attend = session.query(Attendee).filter_by(public_id=response['result']['public_id']).one()
-                attend.badge_num = response['result']['badge_num']
-                attend.full_name = response['result']['full_name']
-                session.commit()
-
-            except sqlalchemy.orm.exc.NoResultFound:
-                attend = Attendee()
-                attend.badge_num = response['result']['badge_num']
-                attend.public_id = response['result']['public_id']
-                attend.attendee_id = response['result']['id']
-                attend.full_name = response['result']['full_name']
-                session.add(attend)
-                session.commit()
         except sqlalchemy.exc.MultipleResultsFound:
             messageforslack = "Someone's Checkin lookup returned multiple badges somehow.  " + str(badge)
             slack_bot.send_message("@wombat3", messageforslack)
@@ -427,28 +408,11 @@ class Root:
 
         session = models.new_sesh()
 
-        try:
-            attend = session.query(Attendee).filter_by(badge_num=badge).one()
-            # checks if attendee already in DB
-        except sqlalchemy.orm.exc.NoResultFound:
-            response = shared_functions.lookup_attendee(badge)
-            if 'error' in response:
-                session.close()
-                return json.dumps(
-                    {"success": False, "badge": badge, "reason": "Badge # {} is not found in Uber".format(badge),
-                     "vips": get_vip_list()})
-            attend = Attendee()
-            attend.badge_num = response['result']['badge_num']
-            attend.public_id = response['result']['public_id']
-            attend.attendee_id = response['result']['id']
-            attend.full_name = response['result']['full_name']
-            attend.is_vip = True
-            session.add(attend)
-            session.commit()
+        attend, response = shared_functions.find_attendee(session, badge)
+        if not attend:
             session.close()
             return json.dumps(
-                {"success": True, "badge": badge,
-                 "reason": "Badge # {} successfully added to VIPs list".format(badge),
+                {"success": False, "badge": badge, "reason": "Badge # {} is not found in Uber".format(badge),
                  "vips": get_vip_list()})
 
         if attend.is_vip:
@@ -645,20 +609,13 @@ class Root:
                 # print('starting dh_edit')
                 if session_info['is_dh'] or session_info['is_admin']:
                     # print('is actualy dh or admin')
-                    try:
-                        # load attendee from database or Reggie if not already in DB
-                        attend = session.query(Attendee).filter_by(badge_num=params['badge_number']).one()
-                        thisorder.attendee_id = attend.public_id
-                    except sqlalchemy.orm.exc.NoResultFound:
-                        response = shared_functions.lookup_attendee(params['badge_number'])
-                        attend = Attendee()
-                        attend.badge_num = response['result']['badge_num']
-                        attend.public_id = response['result']['public_id']
-                        attend.attendee_id = response['result']['id']
-                        attend.full_name = response['result']['full_name']
-                        session.add(attend)
-                        thisorder.attendee_id = attend.public_id
-                        session.commit()
+                    # load attendee from database or Reggie if not already in DB
+                    attend, response = shared_functions.find_attendee(session, params['badge_number'])
+                    if not attend:
+                        session.close()
+                        raise HTTPRedirect('dept_order_selection?message=Badge ' + str(params['badge_number']) +
+                                           ' is not found in Reggie')
+                    thisorder.attendee_id = attend.public_id
                 else:
                     # currently logged in user is not a DH or admin
                     session.close()
@@ -700,25 +657,12 @@ class Root:
             thismeal = thisorder.meal  # session.query(Meal).filter_by(id=thisorder.meal_id).one()
 
             if dh_edit:
-                try:
-                    attend = session.query(Attendee).filter_by(badge_num=params['badge_number']).one()
-                    allergies = allergy_info(params['badge_number'])
-                except sqlalchemy.orm.exc.NoResultFound:
-                    response = shared_functions.lookup_attendee(params['badge_number'], full=True)
-                    try:
-                        if response['result']['food_restrictions']:
-                            allergies = {'standard_labels': response['result']['food_restrictions']['standard_labels'],
-                                         'freeform': response['result']['food_restrictions']['freeform']}
-                    except (KeyError, TypeError):
-                        allergies = {'standard_labels': '', 'freeform': ''}
-
-                    attend = Attendee()
-                    attend.badge_num = response['result']['badge_num']
-                    attend.public_id = response['result']['public_id']
-                    attend.attendee_id = response['result']['id']
-                    attend.full_name = response['result']['full_name']
-                    session.add(attend)
-                    session.commit()
+                attend, response = shared_functions.find_attendee(session, params['badge_number'], full=True)
+                if not attend:
+                    session.close()
+                    raise HTTPRedirect('dept_order_selection?message=Badge ' + str(params['badge_number']) +
+                                       ' is not found in Reggie')
+                allergies = allergy_info(params['badge_number'], response)
             else:
                 attend = session.query(Attendee).filter_by(public_id=cherrypy.session['staffer_id']).one()
                 allergies = allergy_info(cherrypy.session['badge_num'])
@@ -771,33 +715,14 @@ class Root:
             # attempt new order for meal_id
             if dh_edit and (is_dh(cherrypy.session['staffer_id']) or is_admin(cherrypy.session['staffer_id'])):
                 # this is when DH or Food Manager is creating an order for another attendee
-                try:
-                    attend = session.query(Attendee).filter_by(badge_num=params['badge_number']).one()
-                    allergies = allergy_info(params['badge_number'])
-                except sqlalchemy.orm.exc.NoResultFound:
-                    # if attendee not already in DB load from Uber.
-                    response = shared_functions.lookup_attendee(params['badge_number'], full=True)
-
-                    if 'error' in response:
-                        session.close()
-                        raise HTTPRedirect('dept_order?dept_id=' + str(params['department']) + '&meal_id='+str(meal_id)
-                                           + '&message=Problem looking up Attendee, '
-                                             'please recheck badge number and try again.')
-
-                    try:
-                        if response['result']['food_restrictions']:
-                            allergies = {'standard_labels': response['result']['food_restrictions']['standard_labels'],
-                                         'freeform': response['result']['food_restrictions']['freeform']}
-                    except (KeyError, TypeError):
-                        allergies = {'standard_labels': '', 'freeform': ''}
-
-                    attend = Attendee()
-                    attend.badge_num = response['result']['badge_num']
-                    attend.public_id = response['result']['public_id']
-                    attend.attendee_id = response['result']['id']
-                    attend.full_name = response['result']['full_name']
-                    session.add(attend)
-                    session.commit()
+                # load attendee from database or Reggie if not already in DB
+                attend, response = shared_functions.find_attendee(session, params['badge_number'], full=True)
+                if not attend:
+                    session.close()
+                    raise HTTPRedirect('dept_order?dept_id=' + str(params['department']) + '&meal_id='+str(meal_id)
+                                       + '&message=Problem looking up Attendee, '
+                                         'please recheck badge number and try again.')
+                allergies = allergy_info(params['badge_number'], response)
 
                 try:
                     # check if order already exists, DH edit
@@ -824,25 +749,12 @@ class Root:
                     pass
 
             if dh_edit:
-                try:
-                    attend = session.query(Attendee).filter_by(badge_num=params['badge_number']).one()
-                    allergies = allergy_info(params['badge_number'])
-                except sqlalchemy.orm.exc.NoResultFound:
-                    response = shared_functions.lookup_attendee(params['badge_number'], full=True)
-                    try:
-                        if response['result']['food_restrictions']:
-                            allergies = {'standard_labels': response['result']['food_restrictions']['standard_labels'],
-                                         'freeform': response['result']['food_restrictions']['freeform']}
-                    except (KeyError, TypeError):
-                        allergies = {'standard_labels': '', 'freeform': ''}
-
-                    attend = Attendee()
-                    attend.badge_num = response['result']['badge_num']
-                    attend.public_id = response['result']['public_id']
-                    attend.attendee_id = response['result']['id']
-                    attend.full_name = response['result']['full_name']
-                    session.add(attend)
-                    session.commit()
+                attend, response = shared_functions.find_attendee(session, params['badge_number'], full=True)
+                if not attend:
+                    session.close()
+                    raise HTTPRedirect('dept_order_selection?message=Badge ' + str(params['badge_number']) +
+                                       ' is not found in Reggie')
+                allergies = allergy_info(params['badge_number'], response)
 
             else:
                 attend = session.query(Attendee).filter_by(public_id=cherrypy.session['staffer_id']).one()
