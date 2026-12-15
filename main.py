@@ -29,12 +29,13 @@ def load_http_server():
 
 
 def main():
-    load_departments()
-    load_http_server()
 
     older = first_older_than_second(cfg.last_version_loaded, cfg.version)
     if older:
         do_upgrade()
+
+    load_departments()
+    load_http_server()
 
     cherrypy.config.update(cfg.cherrypy_global)
     cherrypy.tree.mount(SlackApp(), '/slack', cfg.slackapp)

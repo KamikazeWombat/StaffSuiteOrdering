@@ -202,25 +202,15 @@ def add_access(badge, usertype=None):
         raise HTTPRedirect("config?message=Badge not found")
 
     session = models.new_sesh()
-   
-    try:
-        attend = session.query(models.attendee.Attendee).filter_by(badge_num=badge).one()
-    except sqlalchemy.orm.exc.NoResultFound:
-        response = lookup_attendee(badge)
-        if 'error' in response:
-            session.close()
-            # admin or staff would be added using config page, Food Manager would be from dept_orders page
-            if usertype == 'admin' or usertype == 'staff':
-                raise HTTPRedirect("config?message=Badge " + str(badge) + " is not found in Reggie")
-            else:
-                raise HTTPRedirect("dept_order_selection?message=Badge " + str(badge) + " is not found in Reggie")
-        
-        attend = models.attendee.Attendee()
-        attend.badge_num = response['result']['badge_num']
-        attend.public_id = response['result']['public_id']
-        attend.full_name = response['result']['full_name']
-        session.add(attend)
-        session.commit()
+
+    attend, response = find_attendee(session, badge)
+    if not attend:
+        session.close()
+        # admin or staff would be added using config page, Food Manager would be from dept_orders page
+        if usertype == 'admin' or usertype == 'staff':
+            raise HTTPRedirect("config?message=Badge " + str(badge) + " is not found in Reggie")
+        else:
+            raise HTTPRedirect("dept_order_selection?message=Badge " + str(badge) + " is not found in Reggie")
 
     if usertype == 'admin' and attend.public_id not in cfg.admin_list:
         cfg.admin_list.append(attend.public_id)
@@ -276,11 +266,6 @@ def load_departments():
         request = requests.post(url=cfg.api_endpoint, json=request_data, headers=REQUEST_HEADERS)
         dept_details = json.loads(request.text)
 
-        # this checks if changed before updating because my memory tells me
-        # fewer changed records makes the SQL commit faster
-        if not mydept.is_shiftless == dept_details['result']['is_shiftless']:
-            mydept.is_shiftless = dept_details['result']['is_shiftless']
-            
     session.commit()
     session.close()
     return
@@ -303,6 +288,37 @@ def lookup_attendee(badge_num, full=False):
     response = json.loads(request.text)
 
     return response
+
+
+def find_attendee(session, badge_num, full=False):
+    """
+    Gets attendee by badge# from DB, or from Reggie if not in DB yet.
+    People can already be in DB without a badge#, ie volunteers who logged in to order before Reg assigned their
+    badge, so match on public_id and update that record instead of adding a duplicate.
+    :return: (attendee or None if not found in Reggie, Reggie response or None if found in DB)
+    """
+    try:
+        return session.query(models.attendee.Attendee).filter_by(badge_num=badge_num).one(), None
+    except sqlalchemy.orm.exc.NoResultFound:
+        pass
+
+    response = lookup_attendee(badge_num, full=full)
+    if 'error' in response:
+        return None, response
+
+    try:
+        attend = session.query(models.attendee.Attendee).filter_by(public_id=response['result']['public_id']).one()
+    except sqlalchemy.orm.exc.NoResultFound:
+        attend = models.attendee.Attendee()
+        attend.public_id = response['result']['public_id']
+        session.add(attend)
+
+    attend.badge_num = response['result']['badge_num']
+    attend.attendee_id = response['result']['id']
+    attend.full_name = response['result']['full_name']
+    session.commit()
+    session.refresh(attend)  # reload so it's still usable after callers close the session
+    return attend, response
 
 
 def search_attendee(search, full_lookup=False):
@@ -567,7 +583,7 @@ def meal_blank_toppings(toppings_input, count):
     return toppings
 
 
-def department_split(session, default=""):
+def department_split(session, default="", show_all=False):
     """
     Creates list of tuples of all departments
     :param session: SQLAlchemy session
@@ -578,6 +594,9 @@ def department_split(session, default=""):
     departments = session.query(Department).all()
     
     for dept in departments:
+        # disabled depts are ones that do not need be shown most places
+        if dept.disabled == True and not show_all:
+            continue
         if dept.id == default:
             result.append((dept.name, dept.id, True))
         else:
@@ -643,7 +662,8 @@ def ss_eligible(badge_num):
         return True
 
     # Department Heads always get access
-    if response['result']['is_dept_head']:
+    # Reggie has varied between always sending is_dept_head and only sending it when true
+    if response['result'].get('is_dept_head'):
         return True
 
     # Staff who have signed up for at least <event required> hours.
@@ -660,13 +680,6 @@ def ss_eligible(badge_num):
     if is_vip(attendee['badge_num'], session):
         session.close()
         return True
-
-    # shiftless departments are exempt from eligibility requirements
-    depts = session.query(models.department.Department).filter_by(is_shiftless=True).all()
-    for dept in depts:
-        if dept.name in attendee['assigned_depts_labels']:
-            session.close()
-            return True
 
     # if nothing above matches, not eligible.
     session.close()
@@ -690,10 +703,16 @@ def combine_shifts(badge_num, full=False, no_combine=False):
         message = response['error']['message']
         print(message)
     else:
-        shifts = response['result']['shifts']
+        # Uber leaves out the shifts key entirely if the attendee has no shifts
+        shifts = response['result'].get('shifts', [])
         for shift in shifts:
-            item = Shift(parse(shift['job']['start_time']),
-                         parse(shift['job']['end_time']),
+            shift_length = relativedelta(minutes=shift['job']['duration'])
+            start = parse(shift['job']['start_time'])
+            if start.tzinfo:
+                # Reggie sends times with a UTC offset (2027-01-07T13:00:00+00:00) but meal times are naive UTC
+                start = start.astimezone(pytz.utc).replace(tzinfo=None)
+            item = Shift(start,
+                         start + shift_length,
                          extra_15=shift['job']['extra15']
                          )
             shift_list.append(item)
@@ -749,7 +768,8 @@ def carryout_eligible(shifts, response, meal_start, meal_end):
     :return: returns True or False
     """
 
-    if 'result' in response and 'is_dept_head' in response['result']:
+    # Reggie has varied between always sending is_dept_head and only sending it when true
+    if 'result' in response and response['result'].get('is_dept_head'):
         return True
 
     if 'result' in response and response['result']['badge_type_label'] in ["Contractor", "Guest"]:
@@ -818,12 +838,6 @@ def carryout_eligible(shifts, response, meal_start, meal_end):
         session.close()
         return True
 
-    shiftless_depts = session.query(models.department.Department).filter_by(is_shiftless=True).all()
-    for dept in shiftless_depts:
-        if dept.name in response['result']['assigned_depts_labels']:
-            session.close()
-            return True
-
     session.close()
     # if none of the shifts match the meal period and attendee is not exempt, return false.
     return False
@@ -851,7 +865,7 @@ def is_dh(staff_id):
     request = requests.post(url=cfg.api_endpoint, json=request_data, headers=REQUEST_HEADERS)
     response = json.loads(request.text)
 
-    return response['result'][0]['is_dept_head']
+    return response['result'][0].get('is_dept_head', False)
 
 
 def is_super_admin(staff_id):
@@ -1117,20 +1131,54 @@ def do_upgrade():
         changes_needed = True
 
     if first_older_than_second(cfg.last_version_loaded, "1.2.11"):
+        # add table for Slack users
         print("--------------Upgrading to 1.2.11-------------")
-        try:
-            engine = create_my_db_engine()
-            connection = engine.connect()
-            query = 'ALTER TABLE checkin ADD location VARCHAR;'
-            connection.execute(sqlalchemy.text(query))
-        except:
-            # if this runs but location column already exists that's not a problem
-            pass
-
+        engine = create_my_db_engine()
+        connection = engine.connect()
+        query = ('CREATE TABLE IF NOT EXISTS slackuser ('
+                 'id VARCHAR PRIMARY KEY NOT NULL, name VARCHAR, display_name VARCHAR, real_name VARCHAR);')
+        connection.execute(sqlalchemy.text(query))
         connection.commit()
         connection.close()
         engine.dispose()
         cfg.last_version_loaded = "1.2.11"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.12"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.12-------------")
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE attendee ADD attendee_id VARCHAR;'
+            connection.execute(sqlalchemy.text(query))
+        except psycopg2.errors.DuplicateColumn:
+            # if this runs but attendee_id column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.12"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.14"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.14-------------")
+
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE department ADD disabled BOOLEAN DEFAULT false;'
+            connection.execute(sqlalchemy.text(query))
+        except psycopg2.errors.DuplicateColumn:
+            # if this runs but disabled column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.1"
         cfg.save(cfgonly=True)
         changes_needed = True
 
@@ -1176,7 +1224,7 @@ def export_checkins():
 
 def export_dept_orders():
     """
-    Export ingredients to a list, for later importing to another server
+    Export dept orders to a list, for later importing to another server
     """
     session = models.new_sesh()
     dept_orders = session.query(models.dept_order.DeptOrder).all()
@@ -1204,6 +1252,7 @@ def export_dept_orders():
                               "email_contact": do.email_contact,
                               "other_contact": do.other_contact,
                               })
+        # todo: this looks wrong, surely the return should be outside the loop right?
         session.close()
         return do_for_export
 
@@ -1334,7 +1383,7 @@ def import_meals(jsondata, replace_all=False):
     return json.dumps(export, indent=2)
 
 
-def send_completion_messages(dept_id, meal_id=None, session=None):
+def send_completion_messages(dept_id, meal_id=None, session=None, test_message=False):
     """
     Sends completion messages for a meal
     """
@@ -1358,14 +1407,14 @@ def send_completion_messages(dept_id, meal_id=None, session=None):
             if order.attendee.webhook_url:
                 send_webhook(order.attendee.webhook_url, order.attendee.webhook_data)
     else:
-        meal_name = "<This is a test message>"
+        meal_name = "!! Not meal, this is a test message !!"
 
     contact_details = load_d_o_contact_details(dept)
 
     if contact_details.slack_channel:
         message = 'Your food order bundle for ' + meal_name + ' for ' + dept.name + \
                   ' is ready, please pickup from Staff Suite in ' + cfg.room_location + '.  \r\n'
-        error = slack_bot.send_message(contact_details.slack_channel, message, contact_details.slack_contact)
+        error = slack_bot.send_message(contact_details.slack_channel, message, contact_details.slack_contact, dept=dept.name)
         if error:
             errors = errors + error + "\r\n"
 
@@ -1375,7 +1424,7 @@ def send_completion_messages(dept_id, meal_id=None, session=None):
             errors = errors + error + "\r\n"
 
     if contact_details.email_contact:
-        error = aws_bot.send_message(contact_details.email_contact, dept.name, meal_name)
+        error = aws_bot.send_message(contact_details.email_contact, dept.name, meal_name, test_message=test_message)
         if error:
             errors = errors + error + "\r\n"
 
