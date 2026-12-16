@@ -1163,9 +1163,9 @@ def do_upgrade():
         cfg.save(cfgonly=True)
         changes_needed = True
 
-    if first_older_than_second(cfg.last_version_loaded, "1.2.13"):
+    if first_older_than_second(cfg.last_version_loaded, "1.2.14"):
         # add table for Slack users
-        print("--------------Upgrading to 1.2.13-------------")
+        print("--------------Upgrading to 1.2.14-------------")
 
         try:
             engine = create_my_db_engine()
@@ -1178,7 +1178,7 @@ def do_upgrade():
         connection.commit()
         connection.close()
         engine.dispose()
-        cfg.last_version_loaded = "1.2.13"
+        cfg.last_version_loaded = "1.2.14"
         cfg.save(cfgonly=True)
         changes_needed = True
 
