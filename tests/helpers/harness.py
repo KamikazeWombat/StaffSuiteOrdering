@@ -25,6 +25,7 @@ from helpers.fake_reggie import API_KEY, FakeReggie
 REPO = Path(__file__).resolve().parents[2]
 ROLE_FILES = {'admin': 'admin_list.cfg', 'super admin': 'super_admins.cfg', 'staffer': 'ss_staffer_list.cfg',
               'food manager': 'food_managers.cfg'}
+LOCATION = 'Staff Suite'
 
 
 class OutboundBlocked(ConnectionError):
@@ -202,6 +203,7 @@ class TuberEatsApp:
         self._config_file.write_text(self._config_text)
         for filename in ROLE_FILES.values():
             (self.sandbox / filename).write_text('')
+        (self.sandbox / 'ss_location_list.cfg').write_text(LOCATION)
 
         # config.py reads sys.argv at import time, and the role files and pdfs/ are relative to the cwd
         os.chdir(self.sandbox)
@@ -284,7 +286,8 @@ class TuberEatsApp:
         self._config_file.write_text(self._config_text)
         for filename in ROLE_FILES.values():
             (self.sandbox / filename).write_text('')
-        self.cfg.load_user_lists()
+        (self.sandbox / 'ss_location_list.cfg').write_text(LOCATION)
+        self.cfg.load_lists_from_disk()
         with self.db() as db:
             for table in reversed(self._tables):
                 db.execute(table.delete())
@@ -333,7 +336,7 @@ class TuberEatsApp:
         path = self.sandbox / ROLE_FILES[role]
         ids = [line for line in path.read_text().replace('\n', '').split(',') if line]
         path.write_text(',\n'.join(ids + [person.public_id]))
-        self.cfg.load_user_lists()
+        self.cfg.load_lists_from_disk()
 
     @contextlib.contextmanager
     def db(self):

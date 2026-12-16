@@ -1,5 +1,6 @@
 """Page flows shared by the tests."""
 from helpers.browser import ServerError
+from helpers.harness import LOCATION
 
 YES, NO, BROKEN = 'yes', 'no', 'error page'
 
@@ -38,9 +39,9 @@ def open_fulfilment_bundle(browser, meal, department):
     return browser.click('Fulfilment').row(meal.name).click('Select Meal').row(department).click('View Dept Orders')
 
 
-def scan_badge(browser, badge):
+def scan_badge(browser, badge, location=LOCATION):
     # the check-in page's JS sends + as "plussign"
-    return browser.json('/checkin_badge', badge=str(badge).replace('+', 'plussign'))
+    return browser.json('/checkin_badge', badge=str(badge).replace('+', 'plussign'), location=location)
 
 
 def carryout_verdict(app, person, meal):

@@ -85,7 +85,7 @@ def test_scan_flags_allergies(app, reggie, sam):
 
 
 @pytest.mark.parametrize('typed, reason', [
-    ('', 'scan field blank?'),
+    ('', 'Scan field blank?'),
     ('abc', 'Not a number?'),
     ('424242', 'Badge # 424242 is not found in Reggie'),
     ('~not-a-real-barcode', 'Could not locate badge.'),
