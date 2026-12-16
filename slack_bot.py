@@ -6,11 +6,11 @@ import sqlalchemy.orm.exc
 from sqlalchemy import or_
 
 import models
-from models.slack_user import Slack_User
+from models.slack_user import SlackUser
 from config import cfg
 
 
-def send_message(channels, message, pings="", is_error_message=False):
+def send_message(channels, message, pings="", is_error_message=False, dept=""):
     """
     sends given message to all given channels / users
     is_error_message is there because otherwise an error sending an error message creates a loop|
@@ -39,21 +39,22 @@ def send_message(channels, message, pings="", is_error_message=False):
         if not user_no_at:
             continue
         try:
-            record = session.query(Slack_User).filter(or_(
-                Slack_User.name.ilike(user_no_at),
-                Slack_User.display_name.ilike(user_no_at),
-                Slack_User.real_name.ilike(user_no_at)
+            record = session.query(SlackUser).filter(or_(
+                SlackUser.name.ilike(user_no_at),
+                SlackUser.display_name.ilike(user_no_at),
+                SlackUser.real_name.ilike(user_no_at)
             )).one()
 
             ping_final = ping_final + '@' + record.name + " "
 
         except sqlalchemy.orm.exc.NoResultFound:
+
             # if nothing matched exact lookup try partial lookup
             try:
-                record = session.query(Slack_User).filter(or_(
-                    Slack_User.name.ilike(f'%{user_no_at}%'),
-                    Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                    Slack_User.real_name.ilike(f'%{user_no_at}%')
+                record = session.query(SlackUser).filter(or_(
+                    SlackUser.name.ilike(f'%{user_no_at}%'),
+                    SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                    SlackUser.real_name.ilike(f'%{user_no_at}%')
                 )).one()
 
                 ping_final = ping_final + '@' + record.name + " "
@@ -62,10 +63,10 @@ def send_message(channels, message, pings="", is_error_message=False):
                 ping_final = ping_final + user
             except sqlalchemy.exc.MultipleResultsFound:
                 # go ahead and append whatever failed lookup too in case someone included extra info in their message
-                record_list = session.query(Slack_User).filter(or_(
-                    Slack_User.name.ilike(f'%{user_no_at}%'),
-                    Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                    Slack_User.real_name.ilike(f'%{user_no_at}%')
+                record_list = session.query(SlackUser).filter(or_(
+                    SlackUser.name.ilike(f'%{user_no_at}%'),
+                    SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                    SlackUser.real_name.ilike(f'%{user_no_at}%')
                 )).all()
                 matches_found = 0
                 exact_matches = list()
@@ -85,10 +86,10 @@ def send_message(channels, message, pings="", is_error_message=False):
 
         except sqlalchemy.exc.MultipleResultsFound:
             # go ahead and append whatever failed lookup too in case someone included extra info in their message
-            record_list = session.query(Slack_User).filter(or_(
-                Slack_User.name.ilike(f'%{user_no_at}%'),
-                Slack_User.display_name.ilike(f'%{user_no_at}%'),
-                Slack_User.real_name.ilike(f'%{user_no_at}%')
+            record_list = session.query(SlackUser).filter(or_(
+                SlackUser.name.ilike(f'%{user_no_at}%'),
+                SlackUser.display_name.ilike(f'%{user_no_at}%'),
+                SlackUser.real_name.ilike(f'%{user_no_at}%')
             )).all()
             matches_found = 0
             exact_matches = list()
@@ -130,13 +131,13 @@ def send_message(channels, message, pings="", is_error_message=False):
             response = requests.post('https://slack.com/api/chat.postMessage', data, headers)
 
             if not json.loads(response.text)['ok'] and not is_error_message:
-                error = "Error sending Slack message to " + chan + ' - \r\n' + response.text
+                error = "Error sending Slack message to " + chan + ' for dept ' + dept + ' - \r\n' + response.text
                 send_message("#bottesting", error, is_error_message=True)
                 errors = errors + error + "\r\n"
 
         except Exception as e:
             if not is_error_message:
-                error = "General Error sending Slack message to " + chan + '\r\n' + str(e)
+                error = "General Error sending Slack message to " + chan + ' for dept ' + dept + '\r\n' + str(e)
                 send_message("@wombat3", error, is_error_message=True)
                 errors = errors + error + "\r\n"
 
