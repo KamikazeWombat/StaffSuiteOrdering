@@ -1178,7 +1178,7 @@ def do_upgrade():
         connection.commit()
         connection.close()
         engine.dispose()
-        cfg.last_version_loaded = "1.2.1"
+        cfg.last_version_loaded = "1.2.14"
         cfg.save(cfgonly=True)
         changes_needed = True
 
