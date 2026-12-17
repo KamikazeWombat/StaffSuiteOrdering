@@ -3,6 +3,7 @@ import json
 import psycopg2.errors
 import random
 import requests
+import traceback
 from urllib.parse import quote, urlparse
 import uuid
 
@@ -1189,9 +1190,13 @@ def do_upgrade():
         try:
             engine = create_my_db_engine()
             connection = engine.connect()
-            query = 'ALTER TABLE checkin ADD location VARCHAR DEFAULT "";'
+            query = "ALTER TABLE checkin ADD location VARCHAR DEFAULT '';"
             connection.execute(sqlalchemy.text(query))
         except:
+            print("---------upgrading 1.2.15 exception-----------")
+            traceback.print_exc()
+
+
             # if this runs but disabled column already exists that's not a problem
             pass
         connection.commit()
