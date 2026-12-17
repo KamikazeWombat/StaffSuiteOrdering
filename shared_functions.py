@@ -1172,13 +1172,32 @@ def do_upgrade():
             connection = engine.connect()
             query = 'ALTER TABLE department ADD disabled BOOLEAN DEFAULT false;'
             connection.execute(sqlalchemy.text(query))
-        except psycopg2.errors.DuplicateColumn:
+        except:
             # if this runs but disabled column already exists that's not a problem
             pass
         connection.commit()
         connection.close()
         engine.dispose()
-        cfg.last_version_loaded = "1.2.1"
+        cfg.last_version_loaded = "1.2.14"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
+    if first_older_than_second(cfg.last_version_loaded, "1.2.15"):
+        # add table for Slack users
+        print("--------------Upgrading to 1.2.15-------------")
+
+        try:
+            engine = create_my_db_engine()
+            connection = engine.connect()
+            query = 'ALTER TABLE checkin ADD location VARCHAR DEFAULT "";'
+            connection.execute(sqlalchemy.text(query))
+        except:
+            # if this runs but disabled column already exists that's not a problem
+            pass
+        connection.commit()
+        connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.15"
         cfg.save(cfgonly=True)
         changes_needed = True
 
