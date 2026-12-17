@@ -1172,7 +1172,7 @@ def do_upgrade():
             connection = engine.connect()
             query = 'ALTER TABLE department ADD disabled BOOLEAN DEFAULT false;'
             connection.execute(sqlalchemy.text(query))
-        except:
+        except psycopg2.errors.DuplicateColumn:
             # if this runs but disabled column already exists that's not a problem
             pass
         connection.commit()
