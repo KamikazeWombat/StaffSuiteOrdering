@@ -35,8 +35,8 @@
              {% if meal.cutoff %} value="{{ meal.cutoff.isoformat() }}"{% endif %} disabled/>
     Staff Suite will begin making orders at this time.  You can still edit/submit orders up until they begin your department's order though.
     <br/>
-    <h4>Meal Description
-      <span  role="textbox" class="input section-border">{{ meal.description }}</span>
+    <h4>Meal Description <br/>
+      <textarea class="form-control" style="field-sizing: content;" name="description" disabled>{{ meal.description }}</textarea>
     </h4>
     <br/>
     Department that will be picking up<br/>
