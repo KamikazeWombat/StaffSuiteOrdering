@@ -2109,10 +2109,12 @@ class Root:
             dept.sms_contact = params['sms_contact']
             dept.email_contact = params['email_contact']
 
-            if dept_disabled == True or dept_disabled == "True":
-                dept.disabled = True
-            else:
-                dept.disabled = False
+            #only admins allowed to change disabled or not
+            if session_info['is_admin']:
+                if dept_disabled == True or dept_disabled == "True":
+                    dept.disabled = True
+                else:
+                    dept.disabled = False
             # dept.other_contact = params['other_contact']
             session.commit()
             dept = session.query(Department).filter_by(id=dept_id).one()
