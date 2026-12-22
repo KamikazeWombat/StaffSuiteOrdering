@@ -353,6 +353,10 @@ class Root:
         if allergies['freeform']:
             has_allergy = True
 
+        recent, double_scan = shared_functions.recent_checkins(session, attend.public_id, location)
+        # still shown on screen for a double scan, but only saved once
+        notes = '' if double_scan else recent
+
         # loads any prior checkins this event, by current meal period if during meal period
         if meal:
             checkin = session.query(Checkin).filter(Checkin.attendee_id == attend.public_id,
@@ -362,14 +366,15 @@ class Root:
                                                     Checkin.meal_id == None).order_by(desc(Checkin.timestamp)).all()
         if checkin and meal:
             # ie if there is a checkin for this meal period (meal is blank if not during meal period)
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, duplicate=True, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, duplicate=True, location=location,
+                              notes=notes)
             session.add(checkin)
             session.commit()
             session.close()
             # Attendee is already checked in for this meal.
             return json.dumps({"success": True, "badge": badge,
                                "reason": "Checked in successfully!",
-                               "has_allergy": has_allergy})
+                               "has_allergy": has_allergy, "recent": recent})
 
         if not shared_functions.ss_eligible(badge):
             session.close()
@@ -381,7 +386,7 @@ class Root:
         if meal:
             # if during a meal period and not already a checkin for this meal period
             # checks if there is an existing meal associated checkin above
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, location=location, notes=notes)
         else:
             if checkin:
                 # if not during meal period, and one or more checkins for this attendee this event.
@@ -390,22 +395,23 @@ class Root:
                     if abs(delta.minutes) <= 15 and delta.hours == 0 and abs(delta.days) == 0:
                         # if a previously received checkin
                         # is within 15 minutes of current checkin, does not record as another checkin
-                        checkin = Checkin(attendee_id=attend.public_id, meal_id=None, duplicate=True, location=location)
+                        checkin = Checkin(attendee_id=attend.public_id, meal_id=None, duplicate=True, location=location,
+                                          notes=notes)
                         session.add(checkin)
                         session.commit()
                         session.close()
                         # Attendee is already checked in.
                         return json.dumps({"success": True, "badge": badge, "reason": "Checked in successfully!",
-                                           "has_allergy": has_allergy})
+                                           "has_allergy": has_allergy, "recent": recent})
             # if no existing checkin for this attendee overlaps current time, create new checkin
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=None, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=None, location=location, notes=notes)
 
         # save new checkin record to DB
         session.add(checkin)
         session.commit()
         session.close()
         return json.dumps({"success": True, "badge": badge, "reason": "Checked in successfully!",
-                           "has_allergy": has_allergy})
+                           "has_allergy": has_allergy, "recent": recent})
 
     @cherrypy.expose
     @admin_req
@@ -1076,6 +1082,7 @@ class Root:
             # cfg.schedule_tolerance = int(params['schedule_tolerance'])
             cfg.date_format = params['date_format']
             cfg.ss_hours = int(params['ss_hours'])
+            cfg.recent_checkin_minutes = int(params['recent_checkin_minutes'])
 
             if 'early_login_enabled' in params:
                 cfg.early_login_enabled = True
@@ -2148,7 +2155,7 @@ class Root:
         print('-------------beginning order CSV export for ' + str(len(checkins)) + ' checkins-------------')
         print('Takes something like 2-3 minutes per 1000 entries')
 
-        export = [['Meal ID', 'Meal Desc', 'Badge Number', 'Badge Type', 'Location', 'Timestamp']]
+        export = [['Meal ID', 'Meal Desc', 'Badge Number', 'Badge Type', 'Location', 'Timestamp', 'Notes']]
         for checkin in checkins:
             if checkin.meal_id:
                 meal_desc = checkin.meal.description
@@ -2161,7 +2168,7 @@ class Root:
                 badge_type = response['result']['badge_type_label']
             timestamp = con_tz(checkin.timestamp).strftime(cfg.date_format)
             export.append([checkin.meal_id, meal_desc, checkin.attendee.badge_num, badge_type,
-                           checkin.location, timestamp])
+                           checkin.location, timestamp, checkin.notes])
 
         end = datetime.utcnow()
         rd = relativedelta(end, start)
