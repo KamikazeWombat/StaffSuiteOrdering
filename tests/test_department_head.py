@@ -1,4 +1,7 @@
 """Department head pages."""
+import pytest
+
+from helpers.browser import FormError
 from helpers.fake_reggie import Person, Shift
 from helpers.steps import fill_in_order, open_dept_bundle, order_meal
 
@@ -72,3 +75,29 @@ def test_dh_sets_dept_contact_info(app, lunch, dana, outbox):
     assert 'this is a test message' in outbox.slack[0]['message'] and '@dana' in outbox.slack[0]['message']
     assert [sent['to'] for sent in outbox.sms] == ['555-010-0199']
     assert [sent['to'] for sent in outbox.email] == ['marketplace@beepboop.com']
+
+
+def test_only_admin_can_disable_dept(app, reggie, lunch, dana, amy):
+    valerie = reggie.add(Person('Valerie Volunteer', shifts=[Shift.during(lunch)]))
+    victor = reggie.add(Person('Victor Volunteer', shifts=[Shift.during(lunch)]))
+
+    def marketplace_contact(person):
+        choose = app.login(person).click('Dept Contact Info').form('dept_id_dropdown')
+        choose.select('dept_id_dropdown', 'Marketplace')
+        return choose.submit().form('slack_channel')
+
+    form = marketplace_contact(dana)
+    form.check(name='dept_disabled')  # grayed out for DHs, so it isn't sent
+    form.submit()
+    assert 'Succesfully saved order' in order_meal(app.login(valerie), lunch, pickup_at='Marketplace', entree='Tofu')
+
+    form = marketplace_contact(amy)
+    form.check(name='dept_disabled')
+    form.submit()
+    with pytest.raises(FormError, match="option 'Marketplace'"):
+        order_meal(app.login(victor), lunch, pickup_at='Marketplace', entree='Tofu')
+
+    # a DH saving the contact info doesn't turn it back on
+    marketplace_contact(dana).submit()
+    with pytest.raises(FormError, match="option 'Marketplace'"):
+        order_meal(app.login(victor), lunch, pickup_at='Marketplace', entree='Tofu')

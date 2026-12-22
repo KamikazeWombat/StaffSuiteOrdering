@@ -11,7 +11,7 @@ def test_create_meal_then_order_from_it(app, reggie, amy):
     form = app.login(amy).click('Admin Meal List').click('Create Meal').form('meal_name')
     form.fill({
         'meal_name': 'Friday Dinner',
-        'description': 'Taco bar',
+        'description': 'Taco bar\nRice and beans',
         'start_time': app.event_time(start),  # entered in event time
         'end_time': app.event_time(end),
         'cutoff': app.event_time(start),
@@ -21,7 +21,8 @@ def test_create_meal_then_order_from_it(app, reggie, amy):
     result = form.submit()
 
     assert 'Meal succesfully added!' in result
-    assert 'Taco bar' in result.row('Friday Dinner')
+    assert 'Taco bar Rice and beans' in result.row('Friday Dinner')
+    assert result.row('Friday Dinner').submit().form('meal_name')['description'] == 'Taco bar\nRice and beans'
     dinner = app.meal('Friday Dinner')
     assert (dinner.start, dinner.end) == (start, end)  # stored as UTC
 
