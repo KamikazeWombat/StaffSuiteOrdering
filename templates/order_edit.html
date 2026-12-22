@@ -15,7 +15,7 @@
     {% if order.locked %}<h2>This order is locked for fulfilment, only Staff Suite admins can change it</h2> <br/>{% endif %}
     </div>
     <div class="section-border">My Allergy info: {{ macros.display_allergies(allergies) }}</div>
-    <p><a href="{{ cfg.ss_url }}" target="_blank">Grab and Go snacks and sandwiches</a> are available during all Staff Suite Open Hours (8AM - Midnight)
+    <p><a href="{{ cfg.ss_url }}" target="_blank">Grab and Go snacks and sandwiches</a> are available in MAGMart (Room #2058) from 6AM - Midnight
 
     <input type="hidden" name="order_id" value="{{ order.id }}"/>
     <input type="hidden" name="save_order" value="{{ meal.id }}"/>
@@ -33,7 +33,7 @@
     Order Cutoff Time
     <input type="datetime-local" placeholder="Cutoff time for ordering" name="cutoff"
              {% if meal.cutoff %} value="{{ meal.cutoff.isoformat() }}"{% endif %} disabled/>
-    Staff Suite will begin making orders at this time.  You can still edit/submit orders up until they begin your department's order though.
+
     <br/>
     <h4>Meal Description <br/>
       <textarea class="form-control" style="field-sizing: content;" name="description" disabled>{{ meal.description }}</textarea>
@@ -97,7 +97,7 @@
       please come to Staff Suite in-person or send a fellow staffer to put together a meal to-go for you.</h3>
     <input type="checkbox" name="acknowledged" value=False required=True>
     I have reviewed the allergen information for this meal (<a href="https://magfest.notion.site/Staff-Suite-Info-ecefbd963dca4b3282503642b9bfa9ae?pvs=97#822b3738ce0740f191235dd2d4cbd753">Allergy Info</a>)
-    and understand that online orders cannot account for allergies or other dietary restrictions. <br/>
+    and understand that online orders cannot account for allergies or other dietary restrictions. <br/><br/>
 
     <button class="btn btn-lg btn-primary " type="submit"{% if order.locked %} disabled{% endif %}>Submit</button>
     <a class="btn btn-lg btn-primary " href="staffer_meal_list">Cancel</a>
