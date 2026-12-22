@@ -1,5 +1,6 @@
 # sections of this are copied from https://github.com/magfest/ubersystem/blob/master/uber/site_sections/signups.py
 # then modified for my needs.
+import csv
 import json
 from datetime import datetime
 from dateutil.parser import parse
@@ -2140,43 +2141,36 @@ class Root:
         """
         session = models.new_sesh()
 
-        checkins = session.query(models.checkin.Checkin).options(joinedload(Checkin.attendee)).all()
+        checkins = session.query(models.checkin.Checkin).options(joinedload(Checkin.attendee),
+                                                                 joinedload(Checkin.meal)).all()
         session.close()
         start = datetime.utcnow()
         print('-------------beginning order CSV export for ' + str(len(checkins)) + ' checkins-------------')
         print('Takes something like 2-3 minutes per 1000 entries')
 
-        export = 'Meal ID,Meal Desc,Badge Number,Badge Type,Location,Timestamp\n'
+        export = [['Meal ID', 'Meal Desc', 'Badge Number', 'Badge Type', 'Location', 'Timestamp']]
         for checkin in checkins:
             if checkin.meal_id:
-                export += str(checkin.meal_id)
-                export += ','
-                export += checkin.meal.description
+                meal_desc = checkin.meal.description
             else:
-                export += ','
-                export += 'non-meal period'
-            export += ','
-            export += str(checkin.attendee.badge_num)
-            export += ','
+                meal_desc = 'non-meal period'
             response = shared_functions.lookup_attendee(checkin.attendee.badge_num, full=True)
             if "error" in response:
-                export += 'Error,'
+                badge_type = 'Error'
             else:
-                export += str(response['result']['badge_type_label'])
-                export += ','
-            export += str(checkin.location)
-            export += ','
-            checkin.timestamp = con_tz(checkin.timestamp)
-            export += checkin.timestamp.strftime(cfg.date_format)
-            export += '\n'
+                badge_type = response['result']['badge_type_label']
+            timestamp = con_tz(checkin.timestamp).strftime(cfg.date_format)
+            export.append([checkin.meal_id, meal_desc, checkin.attendee.badge_num, badge_type,
+                           checkin.location, timestamp])
 
         end = datetime.utcnow()
         rd = relativedelta(end, start)
         print('-------------done generating checkins CSV--------------')
         print(str(rd.minutes) + ' minutes, ' + str(rd.seconds) + ' seconds')
 
-        exportfile = open('pdfs/checkin_export.csv', 'w')
-        exportfile.write(export)
+        # csv.writer quotes meal descriptions that have commas or line breaks
+        exportfile = open('pdfs/checkin_export.csv', 'w', newline='')
+        csv.writer(exportfile).writerows(export)
         exportfile.close()
 
         raise HTTPRedirect('pdfs/checkin_export.csv')
