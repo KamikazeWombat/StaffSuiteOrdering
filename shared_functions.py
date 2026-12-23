@@ -8,7 +8,7 @@ from urllib.parse import quote, urlparse
 import uuid
 
 import cherrypy
-from datetime import datetime
+from datetime import datetime, timedelta
 from dateutil.parser import parse
 from dateutil.relativedelta import relativedelta
 from dateutil.tz import tzlocal
@@ -21,6 +21,7 @@ import aws_bot
 from config import cfg, c
 import models
 from models import create_my_db_engine
+from models.checkin import Checkin
 from models.department import Department
 from models.dept_order import DeptOrder
 from models.ingredient import Ingredient
@@ -876,6 +877,30 @@ def is_super_admin(staff_id):
         return False
 
 
+def recent_checkins(session, attendee_id, location):
+    """
+    Looks for this person's checkins in the last cfg.recent_checkin_minutes, at any location.
+    :param attendee_id: public_id of attendee
+    :param location: where they are being scanned now
+    :return: (text listing the latest checkin at each location, True if this looks like an accidental double scan)
+    """
+    now = datetime.utcnow()
+    cutoff = now - timedelta(minutes=cfg.recent_checkin_minutes)
+    checkins = session.query(Checkin).filter(Checkin.attendee_id == attendee_id,
+                                             Checkin.timestamp >= cutoff).order_by(Checkin.timestamp.desc()).all()
+    double_scan = False
+    recent = dict()
+    for checkin in checkins:
+        seconds_ago = (now - checkin.timestamp).total_seconds()
+        if checkin.location == location and seconds_ago < 60:
+            double_scan = True
+        elif checkin.location not in recent:
+            recent[checkin.location] = int(seconds_ago // 60)
+
+    text = ', '.join(str(minutes) + ' min ago at ' + str(place) for place, minutes in recent.items())
+    return text, double_scan
+
+
 def allergy_info(badge_num, response=None):
     """
     Performs API request to Uber/Reggie and returns allergy info
@@ -1206,6 +1231,22 @@ def do_upgrade():
         cfg.save(cfgonly=True)
         changes_needed = True
 
+    if first_older_than_second(cfg.last_version_loaded, "1.2.16"):
+        # add notes field to checkin table
+        print("--------------Upgrading to 1.2.16-------------")
+        engine = create_my_db_engine()
+        columns = [column['name'] for column in sqlalchemy.inspect(engine).get_columns('checkin')]
+        if 'notes' not in columns:
+            connection = engine.connect()
+            query = "ALTER TABLE checkin ADD notes VARCHAR DEFAULT '';"
+            connection.execute(sqlalchemy.text(query))
+            connection.commit()
+            connection.close()
+        engine.dispose()
+        cfg.last_version_loaded = "1.2.16"
+        cfg.save(cfgonly=True)
+        changes_needed = True
+
     return changes_needed
 
 
@@ -1240,7 +1281,9 @@ def export_checkins():
                                     "attendee_id": checkin.attendee_id,
                                     "meal_id": checkin.meal_id,
                                     "timestamp": checkin.timestamp.strftime(cfg.date_format),
-                                    "duplicate": checkin.duplicate
+                                    "duplicate": checkin.duplicate,
+                                    "location": checkin.location,
+                                    "notes": checkin.notes
                                     })
     session.close()
     return checkins_for_export

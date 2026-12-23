@@ -14,6 +14,7 @@
 
         message = document.getElementById("message");
         message.innerHTML = "Loading...";
+        recent.textContent = "";
         allergy.innerHTML = "";
         fetch("checkin_badge?badge=" + barcode.value.replace('+', 'plussign') +
             "&location=" + checkin_location.value.replace(' ','spacecharacter'), {credentials: "include"}, ).then((response) => {
@@ -25,6 +26,10 @@
                 message.innerHTML = "<h2 style=\"color:green;\">Badge " + response.badge + ": " + response.reason + "</h2>";
             } else {
                 message.innerHTML = "<h2 style=\"color:red;\">Failed to check in badge " + response.badge + ": " + response.reason + "</h2>";
+            }
+
+            if (response.recent) {
+                recent.textContent = "Recent check-ins: " + response.recent;
             }
 
             if (response.has_allergy) {
@@ -41,6 +46,7 @@
       <button type="submit" class="btn btn-lg btn-primary">Checkin Badge</button>
   </form>
   <div id="message"></div>
+  <h2 id="recent" style="color:darkorange;"></h2>
   <div id="allergy"></div>
   
 </div>
