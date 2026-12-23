@@ -20,3 +20,5 @@ logs/
 Temp_Files/
 /devprod2026.json
 /prod2025.json
+__pycache__/
+.pytest_cache/

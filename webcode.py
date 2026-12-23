@@ -738,6 +738,7 @@ class Root:
             toppings1 = order_split(session, choices=thismeal.toppings1, orders=thisorder.toppings1)
             toppings2 = order_split(session, choices=thismeal.toppings2, orders=thisorder.toppings2)
             departments = department_split(session, thisorder.department_id)
+            session.close()
 
             template = env.get_template('order_edit.html')
             return template.render(order=thisorder,
@@ -832,6 +833,7 @@ class Root:
                 departments = department_split(session, params['department'])
             else:
                 departments = department_split(session)
+            session.close()
             thisorder.notes = ''
 
             template = env.get_template('order_edit.html')
@@ -990,6 +992,7 @@ class Root:
                     thismeal.overridden = True
             except sqlalchemy.orm.exc.NoResultFound:
                 pass
+        session.close()
 
         for meal in meals:
             # determining whether user is automatically eligible for a specific meal
@@ -1783,6 +1786,7 @@ class Root:
                 # if choice is in list but not yet in selections list then add it as count of 1
                 order_selections[choice] = toppings2_selections[choice]
         choices_list = session.query(Ingredient).order_by(Ingredient.sort_by).all()
+        session.close()
         # goes through all possible order choices
         # if they are in the selection count list replaces that item in the list with the details of said item and count
 
