@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+import pytz
 import requests
 
 from helpers.fake_reggie import Person, Shift, without
@@ -64,6 +65,15 @@ def test_contract_check_catches_changes(reggie, lunch):
     # optional fields missing
     changed = {field: value for field, value in valerie.items() if field not in ('is_dept_head', 'shifts')}
     assert problems(ATTENDEE_FULL, changed) == []
+
+
+def test_contract_accepts_us_eastern(monkeypatch):
+    # newer Ubuntu doesn't have the US/ names
+    def not_found(name):
+        raise pytz.UnknownTimeZoneError(name)
+
+    monkeypatch.setattr(pytz, 'timezone', not_found)
+    assert problems(CONTRACT['config.info']['EVENT_TIMEZONE'], 'US/Eastern') == []
 
 
 # Each of these edits an attendee record into a layout Reggie has used before, or could switch to.
