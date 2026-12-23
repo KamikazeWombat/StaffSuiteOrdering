@@ -75,6 +75,9 @@ padding-bottom: 3px;
       <tr><td>Weighted Hours</td>
         <td><input type="text" name="ss_hours" value="{{ cfg.ss_hours }}"/>
           <br/>How many weighted hours are needed for base Staff Suite eligibilty</td></tr>
+      <tr><td>Recent Check-in Window</td>
+        <td><input type="number" name="recent_checkin_minutes" value="{{ cfg.recent_checkin_minutes }}" min="0" required/>
+          <br/>In minutes.  Dine-In Check-In shows other check-ins by the same person within this time, 0 to turn off</td></tr>
 
       <tr><td>Enable Early Login for Staff</td>
         <td><label class="checkbox-label">Early Login Enabled</label><input type="checkbox" name="early_login_enabled" {% if cfg.early_login_enabled %} checked{% endif %}>

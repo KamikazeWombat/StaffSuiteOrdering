@@ -1,5 +1,6 @@
 # sections of this are copied from https://github.com/magfest/ubersystem/blob/master/uber/site_sections/signups.py
 # then modified for my needs.
+import csv
 import json
 from datetime import datetime
 from dateutil.parser import parse
@@ -352,6 +353,10 @@ class Root:
         if allergies['freeform']:
             has_allergy = True
 
+        recent, double_scan = shared_functions.recent_checkins(session, attend.public_id, location)
+        # still shown on screen for a double scan, but only saved once
+        notes = '' if double_scan else recent
+
         # loads any prior checkins this event, by current meal period if during meal period
         if meal:
             checkin = session.query(Checkin).filter(Checkin.attendee_id == attend.public_id,
@@ -361,14 +366,15 @@ class Root:
                                                     Checkin.meal_id == None).order_by(desc(Checkin.timestamp)).all()
         if checkin and meal:
             # ie if there is a checkin for this meal period (meal is blank if not during meal period)
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, duplicate=True, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, duplicate=True, location=location,
+                              notes=notes)
             session.add(checkin)
             session.commit()
             session.close()
             # Attendee is already checked in for this meal.
             return json.dumps({"success": True, "badge": badge,
                                "reason": "Checked in successfully!",
-                               "has_allergy": has_allergy})
+                               "has_allergy": has_allergy, "recent": recent})
 
         if not shared_functions.ss_eligible(badge):
             session.close()
@@ -380,7 +386,7 @@ class Root:
         if meal:
             # if during a meal period and not already a checkin for this meal period
             # checks if there is an existing meal associated checkin above
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=meal.id, location=location, notes=notes)
         else:
             if checkin:
                 # if not during meal period, and one or more checkins for this attendee this event.
@@ -389,22 +395,23 @@ class Root:
                     if abs(delta.minutes) <= 15 and delta.hours == 0 and abs(delta.days) == 0:
                         # if a previously received checkin
                         # is within 15 minutes of current checkin, does not record as another checkin
-                        checkin = Checkin(attendee_id=attend.public_id, meal_id=None, duplicate=True, location=location)
+                        checkin = Checkin(attendee_id=attend.public_id, meal_id=None, duplicate=True, location=location,
+                                          notes=notes)
                         session.add(checkin)
                         session.commit()
                         session.close()
                         # Attendee is already checked in.
                         return json.dumps({"success": True, "badge": badge, "reason": "Checked in successfully!",
-                                           "has_allergy": has_allergy})
+                                           "has_allergy": has_allergy, "recent": recent})
             # if no existing checkin for this attendee overlaps current time, create new checkin
-            checkin = Checkin(attendee_id=attend.public_id, meal_id=None, location=location)
+            checkin = Checkin(attendee_id=attend.public_id, meal_id=None, location=location, notes=notes)
 
         # save new checkin record to DB
         session.add(checkin)
         session.commit()
         session.close()
         return json.dumps({"success": True, "badge": badge, "reason": "Checked in successfully!",
-                           "has_allergy": has_allergy})
+                           "has_allergy": has_allergy, "recent": recent})
 
     @cherrypy.expose
     @admin_req
@@ -738,6 +745,7 @@ class Root:
             toppings1 = order_split(session, choices=thismeal.toppings1, orders=thisorder.toppings1)
             toppings2 = order_split(session, choices=thismeal.toppings2, orders=thisorder.toppings2)
             departments = department_split(session, thisorder.department_id)
+            session.close()
 
             template = env.get_template('order_edit.html')
             return template.render(order=thisorder,
@@ -832,6 +840,7 @@ class Root:
                 departments = department_split(session, params['department'])
             else:
                 departments = department_split(session)
+            session.close()
             thisorder.notes = ''
 
             template = env.get_template('order_edit.html')
@@ -990,6 +999,7 @@ class Root:
                     thismeal.overridden = True
             except sqlalchemy.orm.exc.NoResultFound:
                 pass
+        session.close()
 
         for meal in meals:
             # determining whether user is automatically eligible for a specific meal
@@ -1075,6 +1085,7 @@ class Root:
             # cfg.schedule_tolerance = int(params['schedule_tolerance'])
             cfg.date_format = params['date_format']
             cfg.ss_hours = int(params['ss_hours'])
+            cfg.recent_checkin_minutes = int(params['recent_checkin_minutes'])
 
             if 'early_login_enabled' in params:
                 cfg.early_login_enabled = True
@@ -1783,6 +1794,7 @@ class Root:
                 # if choice is in list but not yet in selections list then add it as count of 1
                 order_selections[choice] = toppings2_selections[choice]
         choices_list = session.query(Ingredient).order_by(Ingredient.sort_by).all()
+        session.close()
         # goes through all possible order choices
         # if they are in the selection count list replaces that item in the list with the details of said item and count
 
@@ -2140,43 +2152,36 @@ class Root:
         """
         session = models.new_sesh()
 
-        checkins = session.query(models.checkin.Checkin).options(joinedload(Checkin.attendee)).all()
+        checkins = session.query(models.checkin.Checkin).options(joinedload(Checkin.attendee),
+                                                                 joinedload(Checkin.meal)).all()
         session.close()
         start = datetime.utcnow()
         print('-------------beginning order CSV export for ' + str(len(checkins)) + ' checkins-------------')
         print('Takes something like 2-3 minutes per 1000 entries')
 
-        export = 'Meal ID,Meal Desc,Badge Number,Badge Type,Location,Timestamp\n'
+        export = [['Meal ID', 'Meal Desc', 'Badge Number', 'Badge Type', 'Location', 'Timestamp', 'Notes']]
         for checkin in checkins:
             if checkin.meal_id:
-                export += str(checkin.meal_id)
-                export += ','
-                export += checkin.meal.description
+                meal_desc = checkin.meal.description
             else:
-                export += ','
-                export += 'non-meal period'
-            export += ','
-            export += str(checkin.attendee.badge_num)
-            export += ','
+                meal_desc = 'non-meal period'
             response = shared_functions.lookup_attendee(checkin.attendee.badge_num, full=True)
             if "error" in response:
-                export += 'Error,'
+                badge_type = 'Error'
             else:
-                export += str(response['result']['badge_type_label'])
-                export += ','
-            export += str(checkin.location)
-            export += ','
-            checkin.timestamp = con_tz(checkin.timestamp)
-            export += checkin.timestamp.strftime(cfg.date_format)
-            export += '\n'
+                badge_type = response['result']['badge_type_label']
+            timestamp = con_tz(checkin.timestamp).strftime(cfg.date_format)
+            export.append([checkin.meal_id, meal_desc, checkin.attendee.badge_num, badge_type,
+                           checkin.location, timestamp, checkin.notes])
 
         end = datetime.utcnow()
         rd = relativedelta(end, start)
         print('-------------done generating checkins CSV--------------')
         print(str(rd.minutes) + ' minutes, ' + str(rd.seconds) + ' seconds')
 
-        exportfile = open('pdfs/checkin_export.csv', 'w')
-        exportfile.write(export)
+        # csv.writer quotes meal descriptions that have commas or line breaks
+        exportfile = open('pdfs/checkin_export.csv', 'w', newline='')
+        csv.writer(exportfile).writerows(export)
         exportfile.close()
 
         raise HTTPRedirect('pdfs/checkin_export.csv')

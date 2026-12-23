@@ -16,3 +16,4 @@ class Checkin(dec_base):
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
     duplicate = Column(String, default=False)
     location = Column(String, default="")
+    notes = Column(String, default="")

@@ -109,7 +109,7 @@ class Config:
         cdata = json.load(configfile)
         configfile.close()
 
-        self.version = "1.2.15"  # code version
+        self.version = "1.2.16"  # code version
         if 'last_version_loaded' in cdata:
             self.last_version_loaded = cdata['last_version_loaded']
         else:
@@ -139,6 +139,10 @@ class Config:
         self.schedule_tolerance = int(cdata['schedule_tolerance'])
         self.date_format = cdata['date_format']
         self.ss_hours = int(cdata['ss_hours'])
+        if 'recent_checkin_minutes' in cdata:
+            self.recent_checkin_minutes = int(cdata['recent_checkin_minutes'])
+        else:
+            self.recent_checkin_minutes = 120
         if 'early_login_enabled' in cdata:
             self.early_login_enabled = cdata['early_login_enabled']
         else:
@@ -226,6 +230,7 @@ class Config:
             'schedule_tolerance': self.schedule_tolerance,
             'date_format': self.date_format,
             'ss_hours': self.ss_hours,
+            'recent_checkin_minutes': self.recent_checkin_minutes,
             'early_login_enabled': self.early_login_enabled,
             'room_location': self.room_location,
             'location_url': self.location_url,

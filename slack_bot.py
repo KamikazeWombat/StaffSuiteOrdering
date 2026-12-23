@@ -107,7 +107,7 @@ def send_message(channels, message, pings="", is_error_message=False, dept=""):
             if matches_found == 1:
                 ping_final = ping_final + exact_matches[0]
 
-
+    session.close()
 
     message = message + ping_final
 
