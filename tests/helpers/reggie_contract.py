@@ -28,6 +28,8 @@ def timestamp(value):
 
 
 def timezone_name(value):
+    if value == 'US/Eastern':  # config.py swaps this for America/New_York
+        return
     try:
         pytz.timezone(value)
     except Exception:
