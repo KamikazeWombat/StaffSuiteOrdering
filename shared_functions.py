@@ -708,13 +708,16 @@ def combine_shifts(badge_num, full=False, no_combine=False):
         # Uber leaves out the shifts key entirely if the attendee has no shifts
         shifts = response['result'].get('shifts', [])
         for shift in shifts:
-            shift_length = relativedelta(minutes=shift['job']['duration'])
+            # code for duration format
+            # shift_length = relativedelta(minutes=shift['job']['duration'])
             start = parse(shift['job']['start_time'])
             if start.tzinfo:
                 # Reggie sends times with a UTC offset (2027-01-07T13:00:00+00:00) but meal times are naive UTC
                 start = start.astimezone(pytz.utc).replace(tzinfo=None)
             item = Shift(start,
-                         start + shift_length,
+                         parse(shift['job']['end_time']),
+                         # code for duration format
+                         # start + shift_length,
                          extra_15=shift['job']['extra15']
                          )
             shift_list.append(item)
@@ -811,6 +814,12 @@ def carryout_eligible(shifts, response, meal_start, meal_end):
         # this code checks for if shift start during meal period
         # this will also catch entire shifts that happen inside part of meal period
         for shift in shifts:
+            if shift.start.tzinfo:
+                # Reggie sends times with a UTC offset (2027-01-07T13:00:00+00:00) but meal times are naive UTC
+                shift.start = shift.start.astimezone(pytz.utc).replace(tzinfo=None)
+            if shift.end.tzinfo:
+                # Reggie sends times with a UTC offset (2027-01-07T13:00:00+00:00) but meal times are naive UTC
+                shift.end = shift.end.astimezone(pytz.utc).replace(tzinfo=None)
             ss_ms = relativedelta(meal_start, shift.start)
             ss_ms_delta = ss_ms.minutes + (ss_ms.hours * 60)
             ss_me = relativedelta(meal_end, shift.start)
