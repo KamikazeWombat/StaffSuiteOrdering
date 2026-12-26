@@ -40,6 +40,7 @@ def test_fake_reggie_matches_contract(reggie, lunch):
         found += problems(CONTRACT['attendee.login'],
                           result('attendee.login', person.first_name, person.last_name, person.email, person.zip_code))
         found += problems(CONTRACT['attendee.search'], result('attendee.search', person.public_id))
+        found += problems(CONTRACT['attendee.search (full)'], result('attendee.search', person.public_id, True))
         if person.badge_num:
             found += problems(CONTRACT['attendee.lookup'], result('attendee.lookup', person.badge_num))
             found += problems(CONTRACT['attendee.lookup (full)'], result('attendee.lookup', person.badge_num, True))
@@ -52,10 +53,11 @@ def test_contract_check_catches_changes(reggie, lunch):
     valerie = Person('Valerie Volunteer', shifts=[Shift.during(lunch)]).to_reggie(full=True)
     assert problems(ATTENDEE_FULL, valerie) == []
 
-    # the 2027 end_time -> duration change, reversed
+    # Reggie sent duration instead of end_time for a while in late 2026
     changed = copy.deepcopy(valerie)
-    changed['shifts'][0]['job']['end_time'] = changed['shifts'][0]['job'].pop('duration')
-    assert problems(ATTENDEE_FULL, changed) == ['shifts[0].job.duration is missing']
+    del changed['shifts'][0]['job']['end_time']
+    changed['shifts'][0]['job']['duration'] = 120
+    assert problems(ATTENDEE_FULL, changed) == ['shifts[0].job.end_time is missing']
 
     # wrong types
     changed = dict(valerie, weighted_hours='12.0', is_dept_head='false')
@@ -96,14 +98,16 @@ def empty_shifts_list(attendee):
 def naive_shift_times(attendee):
     # '2027-01-07 13:00:00', how times were sent before 2027
     for shift in attendee.get('shifts', []):
-        shift['job']['start_time'] = shift['job']['start_time'][:19].replace('T', ' ')
+        for field in ('start_time', 'end_time'):
+            shift['job'][field] = shift['job'][field][:19].replace('T', ' ')
 
 
 def shift_times_with_eastern_offset(attendee):
     eastern = timezone(timedelta(hours=-5))
     for shift in attendee.get('shifts', []):
-        start = datetime.fromisoformat(shift['job']['start_time'])
-        shift['job']['start_time'] = start.astimezone(eastern).isoformat()
+        for field in ('start_time', 'end_time'):
+            time = datetime.fromisoformat(shift['job'][field])
+            shift['job'][field] = time.astimezone(eastern).isoformat()
 
 
 def food_restrictions_omitted(attendee):
@@ -144,7 +148,7 @@ def test_eligibility_same_for_each_variation(app, reggie, lunch, sam, variation)
 
 # the fields in reggie_contract.py that are not Optional
 REQUIRED_FIELDS = ['public_id', 'id', 'badge_num', 'full_name', 'badge_type_label', 'worked_hours',
-                   'weighted_hours', 'shifts.job.start_time', 'shifts.job.duration', 'shifts.job.extra15']
+                   'weighted_hours', 'shifts.job.start_time', 'shifts.job.end_time', 'shifts.job.extra15']
 
 
 @pytest.mark.parametrize('field', REQUIRED_FIELDS)
@@ -153,7 +157,7 @@ def test_missing_field_is_not_a_silent_no(app, reggie, lunch, sam, field):
     If Reggie drops a field we need, an error page is fine. Telling an eligible person "not eligible" is not,
     so this fails if a .get(field, default) hides the missing field and flips the result.
     """
-    # the shift runs into lunch, so both its start_time and duration matter
+    # the shift runs into lunch, so both its start_time and end_time matter
     valerie = reggie.add(Person('Valerie Volunteer', shifts=[Shift.into(lunch)], weighted_hours=12))
     sam_browser = app.login(sam)  # logged in before the change
 
@@ -203,15 +207,19 @@ def test_real_reggie_matches_contract(request, capsys):
             seen['with_shifts' if person.get('shifts') else 'without_shifts'] += 1
             seen['with_food_restrictions'] += bool(person.get('food_restrictions'))
             check(f'attendee.lookup (full) for badge {badge}', CONTRACT['attendee.lookup (full)'], person)
-            if chosen or seen['people'] <= 3:
+            if chosen or seen['people'] <= 3 or person.get('shifts'):
                 check(f'attendee.lookup for badge {badge}', CONTRACT['attendee.lookup'],
                       ask('attendee.lookup', badge).get('result'))
                 # login searches by public_id to find out if they are a department head
-                matches = ask('attendee.search', person.get('public_id')).get('result')
-                check(f'attendee.search for badge {badge}', CONTRACT['attendee.search'], matches)
-                if not (isinstance(matches, list) and matches and isinstance(matches[0], dict)
-                        and matches[0].get('public_id') == person.get('public_id')):
-                    found.append(f'attendee.search for badge {badge}: no match on their public_id')
+                # full search is for the shifts of people with no badge number yet
+                for method, full in (('attendee.search', []), ('attendee.search (full)', [True])):
+                    matches = ask('attendee.search', person.get('public_id'), *full).get('result')
+                    check(f'{method} for badge {badge}', CONTRACT[method], matches)
+                    if not (isinstance(matches, list) and matches and isinstance(matches[0], dict)
+                            and matches[0].get('public_id') == person.get('public_id')):
+                        found.append(f'{method} for badge {badge}: no match on their public_id')
+                    elif full and len(matches[0].get('shifts') or []) != len(person.get('shifts') or []):
+                        found.append(f'{method} for badge {badge}: not the same shifts as attendee.lookup')
             if not chosen and seen['people'] >= 3 and seen['with_shifts'] and seen['without_shifts']:
                 break
 
