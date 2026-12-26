@@ -304,7 +304,7 @@ def find_attendee(session, badge_num, full=False):
     except sqlalchemy.orm.exc.NoResultFound:
         pass
 
-    response = lookup_attendee(badge_num, full=full)
+    response = lookup_attendee(badge_num, full=True)
     if 'error' in response:
         return None, response
 
@@ -633,7 +633,7 @@ class Shift:
         return self.start < other.start
        
 
-def ss_eligible(badge_num):
+def ss_eligible(badge_num, staffer_id=None):
     """
     Looks up attendee badge number in Uber and returns whether they are eligible to use Staff Suite.
     General eligiblity to get food, not eligiblity for any specific meal
@@ -643,7 +643,7 @@ def ss_eligible(badge_num):
 
     if not badge_num:
         # if no badge# then look up by public ID
-        response = search_attendee(cherrypy.session['staffer_id'], full_lookup=True)
+        response = search_attendee(staffer_id, full_lookup=True)
         response['result'] = response['result'][0]
     else:
         # otherwise looking up by badge# should be more reliable, faster in Uber I assume
@@ -694,7 +694,7 @@ def ss_eligible(badge_num):
     return False
 
 
-def combine_shifts(badge_num, full=False, no_combine=False):
+def combine_shifts(badge_num, staffer_id=None, full=False, no_combine=False):
     """
     Takes badge number and performs lookup against Uber API
     Gets list of shifts, sorts it, then combines any that are close together based on settings for allowable gaps
@@ -703,8 +703,14 @@ def combine_shifts(badge_num, full=False, no_combine=False):
     :param no_combine: skips combining shifts and merely returns unsorted shifts
     :return: returns sorted and merged list of shifts
     """
-    
-    response = lookup_attendee(badge_num, full=True)
+
+    if not badge_num:
+        # if no badge# then look up by public ID
+        response = search_attendee(staffer_id, full_lookup=True)
+        response['result'] = response['result'][0]
+    else:
+        # otherwise looking up by badge# should be more reliable, faster in Uber I assume
+        response = lookup_attendee(badge_num, full=True)
     shift_list = []
 
     if 'error' in response:
@@ -916,14 +922,20 @@ def recent_checkins(session, attendee_id, location):
     return text, double_scan
 
 
-def allergy_info(badge_num, response=None):
+def allergy_info(badge_num, staffer_id=None, response=None):
     """
     Performs API request to Uber/Reggie and returns allergy info
     :param badge_num:
     :return:  returns tuple of allergy info, blank if none
     """
     if not response:
-        response = lookup_attendee(badge_num, full=True)
+        if not badge_num:
+            # if no badge# then look up by public ID
+            response = search_attendee(staffer_id, full_lookup=True)
+            response['result'] = response['result'][0]
+        else:
+            # otherwise looking up by badge# should be more reliable, faster in Uber I assume
+            response = lookup_attendee(badge_num, full=True)
     try:
         allergies = {'standard_labels': response['result']['food_restrictions']['standard_labels'],
                      'freeform': response['result']['food_restrictions']['freeform']}
