@@ -719,7 +719,7 @@ class Root:
                 allergies = allergy_info(params['badge_number'], response)
             else:
                 attend = session.query(Attendee).filter_by(public_id=cherrypy.session['staffer_id']).one()
-                allergies = allergy_info(cherrypy.session['badge_num'])
+                allergies = allergy_info(cherrypy.session['badge_num'], cherrypy.session['staffer_id'])
 
             session.close()
             if not attend.public_id == cherrypy.session['staffer_id']:
@@ -727,7 +727,7 @@ class Root:
                     if not shared_functions.is_admin(cherrypy.session['staffer_id']):
                         raise HTTPRedirect("staffer_meal_list?message=This isn't your order.")
 
-            sorted_shifts, response = combine_shifts(attend.badge_num, full=True, no_combine=True)
+            sorted_shifts, response = combine_shifts(attend.badge_num, attend.public_id, full=True, no_combine=True)
             thisorder.eligible = carryout_eligible(sorted_shifts, response, thismeal.start_time, thismeal.end_time)
             thisorder.exists = True  # disables delete button if not set, ie if order does not already exist
             if thisorder.overridden:
@@ -777,7 +777,6 @@ class Root:
                     raise HTTPRedirect('dept_order?dept_id=' + str(params['department']) + '&meal_id='+str(meal_id)
                                        + '&message=Problem looking up Attendee, '
                                          'please recheck badge number and try again.')
-                allergies = allergy_info(params['badge_number'], response)
 
                 try:
                     # check if order already exists, DH edit
@@ -813,14 +812,14 @@ class Root:
 
             else:
                 attend = session.query(Attendee).filter_by(public_id=cherrypy.session['staffer_id']).one()
-                allergies = allergy_info(cherrypy.session['badge_num'])
+                allergies = allergy_info(cherrypy.session['badge_num'], cherrypy.session['staffer_id'])
 
             thismeal = session.query(Meal).filter_by(id=meal_id).one()
             session.close()
 
             thisorder = Order()
             thisorder.attendee_id = cherrypy.session['staffer_id']
-            sorted_shifts, response = combine_shifts(attend.badge_num, full=True, no_combine=True)
+            sorted_shifts, response = combine_shifts(attend.badge_num, attend.public_id, full=True, no_combine=True)
             thisorder.eligible = carryout_eligible(sorted_shifts, response, thismeal.start_time, thismeal.end_time)
             if thisorder.overridden:
                 thisorder.eligible = True
@@ -947,7 +946,7 @@ class Root:
 
         session = models.new_sesh()
 
-        eligible = ss_eligible(cherrypy.session['badge_num'])
+        eligible = ss_eligible(cherrypy.session['badge_num'], cherrypy.session['staffer_id'])
 
         if not eligible:
             messages.append('You are not scheduled for enough volunteer hours to be eligible for Staff Suite, '
@@ -978,9 +977,10 @@ class Root:
                 # below gets SQLAlchemy to reload attendee from database since needed for page display
 
         meals = session.query(Meal).order_by(models.meal.Meal.start_time).all()
-        sorted_shifts, response = combine_shifts(cherrypy.session['badge_num'], no_combine=True, full=True)
+        sorted_shifts, response = combine_shifts(cherrypy.session['badge_num'], cherrypy.session['staffer_id'],
+                                                 no_combine=True, full=True)
 
-        allergies = allergy_info(cherrypy.session['badge_num'], response)
+        allergies = allergy_info(cherrypy.session['badge_num'], cherrypy.session['staffer_id'], response)
 
         meal_display = list()
 
@@ -1332,7 +1332,8 @@ class Root:
             subqueryload(Order.attendee)).all()
 
         for order in order_list:
-            sorted_shifts, response = combine_shifts(order.attendee.badge_num, no_combine=True, full=True)
+            sorted_shifts, response = combine_shifts(order.attendee.badge_num, order.attendee.public_id,
+                                                     no_combine=True, full=True)
             order.eligible = carryout_eligible(sorted_shifts, response, thismeal.start_time, thismeal.end_time)
 
         if len(order_list) == 0:
@@ -1668,7 +1669,8 @@ class Root:
         toppings2_selections = {}
 
         for order in orders:
-            sorted_shifts, response = combine_shifts(order.attendee.badge_num, full=True, no_combine=True)
+            sorted_shifts, response = combine_shifts(order.attendee.badge_num, order.attendee.public_id,
+                                                     full=True, no_combine=True)
             try:
                 order.eligible = carryout_eligible(sorted_shifts, response, thismeal.start_time, thismeal.end_time)
                 # if not eligible and not overridden, remove from list for display/printing
@@ -2219,7 +2221,8 @@ class Root:
             export += ','
             export += str(order.overridden)
             export += ','
-            shifts, response = combine_shifts(order.attendee.badge_num, no_combine=True, full=True)
+            shifts, response = combine_shifts(order.attendee.badge_num, order.attendee.public_id,
+                                              no_combine=True, full=True)
             if "error" in response:
                 export += 'Error,' # error for shifts, blank for badge type
             else:
