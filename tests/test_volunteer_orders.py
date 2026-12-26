@@ -1,6 +1,6 @@
 """Volunteer meal list and carryout orders."""
 from helpers.fake_reggie import Person, Shift
-from helpers.steps import fill_in_order, order_meal
+from helpers.steps import fill_in_order, open_dept_bundle, open_fulfilment_bundle, order_meal
 
 
 def test_order_with_shift_during_meal(app, reggie, lunch):
@@ -81,10 +81,7 @@ def test_allergies_shown_on_meal_list_and_order_page(app, reggie, lunch):
 
 
 def test_order_before_badge_is_assigned(app, reggie, lunch):
-    """
-    Ordering opens before the event, but most volunteers have no badge number until they pick up their badge,
-    and shifts are looked up by badge number.
-    """
+    """Ordering opens before the event, but most volunteers have no badge number until they pick up their badge."""
     patrick = reggie.add(Person('Patrick Prereg', badge_num=None, shifts=[Shift.during(lunch)]))
     browser = app.login(patrick)
 
@@ -97,3 +94,22 @@ def test_order_before_badge_is_assigned(app, reggie, lunch):
 
     assert 'Eligible' in row and 'Not Eligible' not in row
     assert app.attendees() == {'Patrick Prereg': 2468}  # same record, badge number filled in
+
+
+def test_eligible_before_badge_is_assigned(app, reggie, lunch, dana, sam):
+    """With no badge number, shifts and allergies are looked up by public ID."""
+    patrick = reggie.add(Person('Patrick Prereg', badge_num=None, shifts=[Shift.during(lunch)], weighted_hours=12,
+                                allergies=['Vegan']))
+
+    meal_list = app.login(patrick).page
+    assert 'You are not scheduled for enough volunteer hours' not in meal_list
+    assert 'Eligible' in meal_list.row('Lunch') and 'Not Eligible' not in meal_list.row('Lunch')
+    order_page = meal_list.row('Lunch').click('Create Order')
+    assert 'You are not seen as automatically eligible' not in order_page
+    assert 'Vegan' in meal_list and 'Vegan' in order_page
+    fill_in_order(order_page, pickup_at='Marketplace', entree='Tofu')
+
+    # no DH approval needed
+    row = open_dept_bundle(app.login(dana), lunch, 'Marketplace').row('Patrick Prereg')
+    assert 'Eligible' in row and 'Not Eligible' not in row
+    assert 'Tofu' in open_fulfilment_bundle(app.login(sam), lunch, 'Marketplace').row('Patrick Prereg')
