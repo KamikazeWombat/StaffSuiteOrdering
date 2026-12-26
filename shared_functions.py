@@ -641,8 +641,14 @@ def ss_eligible(badge_num):
     :return: returns True or False
     """
 
-    response = lookup_attendee(badge_num, full=True)
-    
+    if not badge_num:
+        # if no badge# then look up by public ID
+        response = search_attendee(cherrypy.session['staffer_id'], full_lookup=True)
+        response['result'] = response['result'][0]
+    else:
+        # otherwise looking up by badge# should be more reliable, faster in Uber I assume
+        response = lookup_attendee(badge_num, full=True)
+
     if "error" in response:
         print('------------Error looking up attendee eligibility for ' + str(badge_num) + ' --------------')
         return False
