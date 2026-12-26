@@ -79,6 +79,7 @@ CONTRACT = {
     'attendee.lookup': ATTENDEE,
     'attendee.lookup (full)': ATTENDEE_FULL,
     'attendee.search': [ATTENDEE],
+    'attendee.search (full)': [ATTENDEE_FULL],
     'barcode.lookup_badge_number_from_barcode': {'badge_num': int},
     'error': {'message': str},
 }

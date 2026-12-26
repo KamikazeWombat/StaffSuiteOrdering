@@ -40,6 +40,7 @@ def test_fake_reggie_matches_contract(reggie, lunch):
         found += problems(CONTRACT['attendee.login'],
                           result('attendee.login', person.first_name, person.last_name, person.email, person.zip_code))
         found += problems(CONTRACT['attendee.search'], result('attendee.search', person.public_id))
+        found += problems(CONTRACT['attendee.search (full)'], result('attendee.search', person.public_id, True))
         if person.badge_num:
             found += problems(CONTRACT['attendee.lookup'], result('attendee.lookup', person.badge_num))
             found += problems(CONTRACT['attendee.lookup (full)'], result('attendee.lookup', person.badge_num, True))
@@ -206,15 +207,19 @@ def test_real_reggie_matches_contract(request, capsys):
             seen['with_shifts' if person.get('shifts') else 'without_shifts'] += 1
             seen['with_food_restrictions'] += bool(person.get('food_restrictions'))
             check(f'attendee.lookup (full) for badge {badge}', CONTRACT['attendee.lookup (full)'], person)
-            if chosen or seen['people'] <= 3:
+            if chosen or seen['people'] <= 3 or person.get('shifts'):
                 check(f'attendee.lookup for badge {badge}', CONTRACT['attendee.lookup'],
                       ask('attendee.lookup', badge).get('result'))
                 # login searches by public_id to find out if they are a department head
-                matches = ask('attendee.search', person.get('public_id')).get('result')
-                check(f'attendee.search for badge {badge}', CONTRACT['attendee.search'], matches)
-                if not (isinstance(matches, list) and matches and isinstance(matches[0], dict)
-                        and matches[0].get('public_id') == person.get('public_id')):
-                    found.append(f'attendee.search for badge {badge}: no match on their public_id')
+                # full search is for the shifts of people with no badge number yet
+                for method, full in (('attendee.search', []), ('attendee.search (full)', [True])):
+                    matches = ask('attendee.search', person.get('public_id'), *full).get('result')
+                    check(f'{method} for badge {badge}', CONTRACT[method], matches)
+                    if not (isinstance(matches, list) and matches and isinstance(matches[0], dict)
+                            and matches[0].get('public_id') == person.get('public_id')):
+                        found.append(f'{method} for badge {badge}: no match on their public_id')
+                    elif full and len(matches[0].get('shifts') or []) != len(person.get('shifts') or []):
+                        found.append(f'{method} for badge {badge}: not the same shifts as attendee.lookup')
             if not chosen and seen['people'] >= 3 and seen['with_shifts'] and seen['without_shifts']:
                 break
 
