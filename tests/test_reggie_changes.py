@@ -52,10 +52,11 @@ def test_contract_check_catches_changes(reggie, lunch):
     valerie = Person('Valerie Volunteer', shifts=[Shift.during(lunch)]).to_reggie(full=True)
     assert problems(ATTENDEE_FULL, valerie) == []
 
-    # the 2027 end_time -> duration change, reversed
+    # Reggie sent duration instead of end_time for a while in late 2026
     changed = copy.deepcopy(valerie)
-    changed['shifts'][0]['job']['end_time'] = changed['shifts'][0]['job'].pop('duration')
-    assert problems(ATTENDEE_FULL, changed) == ['shifts[0].job.duration is missing']
+    del changed['shifts'][0]['job']['end_time']
+    changed['shifts'][0]['job']['duration'] = 120
+    assert problems(ATTENDEE_FULL, changed) == ['shifts[0].job.end_time is missing']
 
     # wrong types
     changed = dict(valerie, weighted_hours='12.0', is_dept_head='false')
@@ -96,14 +97,16 @@ def empty_shifts_list(attendee):
 def naive_shift_times(attendee):
     # '2027-01-07 13:00:00', how times were sent before 2027
     for shift in attendee.get('shifts', []):
-        shift['job']['start_time'] = shift['job']['start_time'][:19].replace('T', ' ')
+        for field in ('start_time', 'end_time'):
+            shift['job'][field] = shift['job'][field][:19].replace('T', ' ')
 
 
 def shift_times_with_eastern_offset(attendee):
     eastern = timezone(timedelta(hours=-5))
     for shift in attendee.get('shifts', []):
-        start = datetime.fromisoformat(shift['job']['start_time'])
-        shift['job']['start_time'] = start.astimezone(eastern).isoformat()
+        for field in ('start_time', 'end_time'):
+            time = datetime.fromisoformat(shift['job'][field])
+            shift['job'][field] = time.astimezone(eastern).isoformat()
 
 
 def food_restrictions_omitted(attendee):
@@ -144,7 +147,7 @@ def test_eligibility_same_for_each_variation(app, reggie, lunch, sam, variation)
 
 # the fields in reggie_contract.py that are not Optional
 REQUIRED_FIELDS = ['public_id', 'id', 'badge_num', 'full_name', 'badge_type_label', 'worked_hours',
-                   'weighted_hours', 'shifts.job.start_time', 'shifts.job.duration', 'shifts.job.extra15']
+                   'weighted_hours', 'shifts.job.start_time', 'shifts.job.end_time', 'shifts.job.extra15']
 
 
 @pytest.mark.parametrize('field', REQUIRED_FIELDS)
@@ -153,7 +156,7 @@ def test_missing_field_is_not_a_silent_no(app, reggie, lunch, sam, field):
     If Reggie drops a field we need, an error page is fine. Telling an eligible person "not eligible" is not,
     so this fails if a .get(field, default) hides the missing field and flips the result.
     """
-    # the shift runs into lunch, so both its start_time and duration matter
+    # the shift runs into lunch, so both its start_time and end_time matter
     valerie = reggie.add(Person('Valerie Volunteer', shifts=[Shift.into(lunch)], weighted_hours=12))
     sam_browser = app.login(sam)  # logged in before the change
 

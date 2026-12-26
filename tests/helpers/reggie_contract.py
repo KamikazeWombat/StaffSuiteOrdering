@@ -60,7 +60,7 @@ ATTENDEE_FULL = dict(ATTENDEE, **{
     'shifts': Optional([{
         'job': {
             'start_time': timestamp,
-            'duration': int,  # minutes. Replaced end_time in 2027.
+            'end_time': timestamp,  # Reggie sent duration instead in late 2026, by mistake
             'extra15': bool,
         },
     }]),

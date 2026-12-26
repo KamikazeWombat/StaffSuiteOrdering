@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API_KEY = '00000000-0000-4000-8000-000000000001'
 DEPARTMENTS = ('Marketplace', 'Registration', 'Test Department', 'Consoles', 'Arcade', 'Challenges', 'TechOps')
+TIME_FORMAT = '%Y-%m-%dT%H:%M:%S+00:00'
 AUTO = object()
 
 _badge_numbers = itertools.count(1001)
@@ -62,8 +63,8 @@ class Shift:
                 'name': 'Test Job',
                 'description': '',
                 'department_id': str(uuid.uuid4()),
-                'start_time': self.start.strftime('%Y-%m-%dT%H:%M:%S+00:00'),
-                'duration': self.minutes,
+                'start_time': self.start.strftime(TIME_FORMAT),
+                'end_time': (self.start + timedelta(minutes=self.minutes)).strftime(TIME_FORMAT),
                 'extra15': self.extra15,
                 'weight': self.weight,
                 'slots': 1,
@@ -162,7 +163,7 @@ class Person:
 
 
 def without(path):
-    """For change_attendees(): removes a field from every record. Dotted paths work: 'shifts.job.duration'."""
+    """For change_attendees(): removes a field from every record. Dotted paths work: 'shifts.job.end_time'."""
     def remove(node, keys):
         if isinstance(node, list):
             for item in node:
